@@ -1,6 +1,8 @@
 import { FoodGrid } from './food.js'
 export const SIZE = 22800
 export const STEP = 1 / 120
+export const BONUS_SCORE = 100
+export const REVIVE_SECONDS = 3
 export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 const SPACE = 6
 const RIVALS = 32
@@ -190,6 +192,7 @@ export class World {
     this.respawns = []
     this.time = 0
     this.reason = ''
+    this.continueUsed = false
     this.rivalColors = colors.filter((c) => c !== color)
     if (!populate) return
     for (let i = 0; i < 43200; i++) this.scatter()
@@ -205,6 +208,49 @@ export class World {
     this.snakes[1].name = names[0]
     this.snakes[2].name = names[1]
     for (let i = 2; i < RIVALS; i++) this.spawn()
+  }
+
+  get hasContinue() {
+    return !this.continueUsed && this.player.score >= BONUS_SCORE
+  }
+
+  revive() {
+    const old = this.player
+    if (!old.dead || !this.hasContinue) return false
+
+    // Pick a clear spot near the action, with the head facing into the field.
+    // The curved starting trail fits even if the old snake was longer than the map.
+    const bend = Math.min(SIZE / 10, Math.max(480, old.radius * 8))
+    const margin = 2 * bend + old.radius
+    const inside = (n) => Math.max(margin, Math.min(SIZE - margin, n))
+    const towardCenter = Math.atan2(SIZE / 2 - old.y, SIZE / 2 - old.x)
+    let next
+    for (let i = 0; i < 12; i++) {
+      const angle = towardCenter + (i * Math.PI) / 6
+      const x = inside(old.x + Math.cos(angle) * bend * 1.8)
+      const y = inside(old.y + Math.sin(angle) * bend * 1.8)
+      next = new Snake(x, y, Math.atan2(SIZE / 2 - y, SIZE / 2 - x), old.color, old.score, 0)
+      if (!this.snakes.some((s) => next.hits(s, next, 150))) break
+    }
+    next.name = old.name
+    next.style = old.style
+    next.effects.ghost = REVIVE_SECONDS
+    const a = next.angle
+    next.path = old.path.map((_, i) => {
+      const t = ((old.path.length - 1 - i) * SPACE) / bend
+      return {
+        x: next.x + bend * (Math.sin(a - t) - Math.sin(a)),
+        y: next.y + bend * (Math.cos(a) - Math.cos(a - t)),
+      }
+    })
+    next.updateBounds()
+    // Reclaim only this life’s uneaten drops, so the player cannot farm their own death.
+    for (const f of this.food.drops) if (f.playerDrop) this.food.remove(f)
+    this.continueUsed = true
+    this.reason = ''
+    this.player = next
+    this.snakes.unshift(next)
+    return true
   }
 
   get leader() {
@@ -387,6 +433,7 @@ export class World {
           size,
           value,
           color: s.color,
+          playerDrop: s === this.player,
           expires: this.time + 36,
         })
       }

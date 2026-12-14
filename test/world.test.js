@@ -329,3 +329,54 @@ test('arena has 360 scattered powers and one opening pickup', () => {
   assert.equal(items.filter((f) => f.power).length, 361)
   assert.equal(items.filter((f) => !f.power).length, 43206)
 })
+
+test('Second Chance requires 100 points and a death, and can only be spent once', () => {
+  const early = empty()
+  early.player.score = 99
+  early.player.x = 1
+  early.step()
+  assert.equal(early.revive(), false)
+
+  const w = empty(),
+    p = w.player
+  p.style = 2
+  p.score = 100
+  assert.equal(w.hasContinue, true)
+  assert.equal(w.revive(), false)
+  const rivalDrop = { x: 200, y: 400, value: 3, color: 1, expires: 36 }
+  w.food.add(rivalDrop)
+  p.activate('double')
+  p.x = 1
+  w.step()
+  assert.ok(w.food.drops.size > 1)
+  const time = w.time
+  assert.ok(w.revive())
+  assert.equal(w.time, time)
+  assert.deepEqual([...w.food.drops], [rivalDrop])
+  assert.equal(w.snakes[0], w.player)
+  assert.equal(w.player.score, 100)
+  assert.equal(w.player.style, 2)
+  assert.equal(w.player.color, p.color)
+  assert.equal(w.player.path.length, p.path.length)
+  assert.equal(w.player.growthMultiplier, 1)
+  assert.equal(w.player.effects.ghost, 3)
+  assert.equal(w.hasContinue, false)
+  w.player.score = 2000
+  w.player.y = 1
+  w.step()
+  assert.equal(w.player.dead, true)
+  assert.equal(w.revive(), false)
+})
+
+test('a giant continues inside the field, including its tail, with temporary protection', () => {
+  const w = empty()
+  const s = new Snake(1, 1, Math.PI, 4, 5000)
+  w.snakes[0] = w.player = s
+  w.step()
+  assert.ok(w.revive())
+  const p = w.player
+  assert.ok(p.path.every((pt) => Math.min(pt.x, pt.y, SIZE - pt.x, SIZE - pt.y) > p.radius))
+  for (let i = 0; i < 360; i++) w.step()
+  assert.equal(p.dead, false)
+  assert.equal(p.effects.ghost, 0)
+})

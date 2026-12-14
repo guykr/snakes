@@ -12,6 +12,20 @@
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg">
+      <linearGradient id="berry" x2="0" y2="1">
+        <stop stop-color="#ff98be" />
+        <stop offset=".5" stop-color="#ff437b" />
+        <stop offset="1" stop-color="#e60d55" />
+      </linearGradient>
+      <symbol id="heart" viewBox="0 0 40 36">
+        <path
+          d="M20 34C14 29 2 21 2 12C2 1 14 -1 20 7C26 -1 38 1 38 12C38 21 26 29 20 34Z"
+          fill="url(#berry)"
+          stroke="#ffc1d4"
+          stroke-width="2"
+        />
+        <path d="M8 12 Q9 7 13 8" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" />
+      </symbol>
       <symbol id="trophy" viewBox="0 0 24 24">
         <path
           d="M5 3H2Q1 12 9 12M19 3H22Q23 12 15 12"
@@ -108,6 +122,13 @@
         <span class="touch">Hold a second finger to boost</span>
       </footer>
     </main>
+    <div id="bonus" hidden>
+      <svg aria-hidden="true"><use href="#heart" /></svg>
+      <div>
+        <span id="bonusLabel" role="status"></span
+        ><progress id="meter" aria-label="Second chance progress"></progress>
+      </div>
+    </div>
     <div id="effects"></div>
     <div id="stick" hidden><div></div></div>
     <dialog id="guide">
@@ -122,13 +143,19 @@
         a mouse button to boost.
       </p>
       <p class="touch">Drag anywhere to steer. Hold a second finger down to boost.</p>
+      <p id="bonusHint"></p>
       <div id="powerList"></div>
       <button class="primary" id="okay">Got it</button>
     </dialog>
-    <dialog id="finish">
+    <dialog id="finish" aria-labelledby="title">
+      <svg id="life" hidden aria-hidden="true"><use href="#heart" /></svg>
       <h2 id="title"></h2>
       <p id="reason"></p>
       <div id="summary"></div>
+      <div id="offer" hidden>
+        <p id="continueHint"></p>
+        <button class="primary" id="continue">Continue</button>
+      </div>
       <button class="primary" id="again"></button>
       <button class="secondary" id="home">Main menu</button>
     </dialog>

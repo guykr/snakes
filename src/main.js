@@ -3,7 +3,7 @@ import './style.css'
 import { unlock, play } from './audio.js'
 import { Renderer } from './render.js'
 import { palette, powers, powerIcon } from './art.js'
-import { World, STEP } from './world.js'
+import { World, STEP, BONUS_SCORE, REVIVE_SECONDS } from './world.js'
 
 const $ = (id) => document.getElementById(id)
 const renderer = new Renderer($('field'))
@@ -77,6 +77,10 @@ $('sound').onclick = () => {
 }
 audioIcon()
 $('best').textContent = best
+$('meter').max = BONUS_SCORE
+$('bonusHint').textContent = 'Reach ' + BONUS_SCORE + ' points to earn one Second Chance per run.'
+$('continueHint').textContent =
+  'Keep your score and size. Return with ' + REVIVE_SECONDS + ' seconds of Ghost.'
 select(Number(read('color')) || 0)
 chooseHead(Number(read('style')) || 0)
 
@@ -115,6 +119,7 @@ function show(mode) {
   $('current').hidden = menu
   $('leader').hidden = menu
   $('effects').hidden = menu
+  $('bonus').hidden = mode !== 'playing' || world.continueUsed
   $('field').style.cursor = menu ? 'default' : 'crosshair'
   $('finish').close()
   clearControls()
@@ -132,6 +137,8 @@ function start() {
   renderer.particles = []
   renderer.head = null
   $('score').textContent = '0'
+  $('bonus').classList.remove('ready')
+  updateBonus()
   show('playing')
   document.activeElement.blur()
 }
@@ -145,10 +152,20 @@ function finish(paused) {
     $('best').textContent = score
     save('best', best)
   }
-  $('title').textContent = paused ? 'Paused' : record ? 'New best!' : 'Game over'
+  const offer = !paused && world.hasContinue
+  $('life').toggleAttribute('hidden', !offer)
+  $('offer').hidden = !offer
+  $('again').className = offer ? 'secondary' : 'primary'
+  $('title').textContent = paused
+    ? 'Paused'
+    : offer
+      ? 'Second Chance'
+      : record
+        ? 'New best!'
+        : 'Game over'
   $('reason').textContent = paused ? 'Ready when you are' : world.reason
   $('summary').innerHTML = '<span>Score<b>' + score + '</b></span><span>Best<b>' + best + '</b></span>'
-  $('again').textContent = paused ? 'Resume' : 'Play again'
+  $('again').textContent = paused ? 'Resume' : offer ? 'Start over' : 'Play again'
   $('finish').showModal()
 }
 function pause() {
@@ -156,6 +173,16 @@ function pause() {
 }
 $('start').onclick = start
 $('pause').onclick = pause
+$('continue').onclick = () => {
+  if (state !== 'over' || !world.revive()) return
+  biteUntil = 0
+  renderer.head = null
+  renderer.particles = []
+  renderer.zoom = null
+  show('playing')
+  sound('start')
+  document.activeElement.blur()
+}
 $('again').onclick = () => (state === 'paused' ? show('playing') : start())
 $('home').onclick = () => show('menu')
 $('finish').oncancel = (e) => {
@@ -169,7 +196,10 @@ document.addEventListener('visibilitychange', () => {
 
 const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS']
 window.addEventListener('keydown', (e) => {
-  if ($('guide').open || $('finish').open) return
+  if ($('guide').open || $('finish').open) {
+    if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()
+    return
+  }
   if (state === 'menu') {
     if (e.code === 'ArrowLeft') chooseHead(style - 1)
     if (e.code === 'ArrowRight') chooseHead(style + 1)
@@ -263,7 +293,22 @@ function controls(p) {
   p.boost = keys.has('Space') || mouseDown || fingers.size > 1
 }
 
+function updateBonus() {
+  if (world.continueUsed) return
+  const progress = Math.min(BONUS_SCORE, world.player.score)
+  if ($('meter').value === progress && $('bonusLabel').textContent) return
+  $('meter').value = progress
+  $('bonusLabel').textContent = world.hasContinue
+    ? 'Second Chance ready'
+    : 'Second Chance · ' + progress + '/' + BONUS_SCORE
+  if (world.hasContinue) {
+    $('bonus').classList.add('ready')
+    sound('power')
+  }
+}
+
 function feedback() {
+  updateBonus()
   const p = world.player
   const leader = world.leader
   if (leader !== lastLeader) {

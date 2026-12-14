@@ -539,3 +539,114 @@ dialog .primary {
     top: 62%;
   }
 }
+#bonus {
+  position: fixed;
+  left: max(var(--pad), env(safe-area-inset-left));
+  bottom: max(var(--pad), env(safe-area-inset-bottom));
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1.5px solid #94ccff65;
+  background: #061635e8;
+  padding: 9px 14px;
+  border-radius: 18px;
+  color: #e3efff;
+  font-weight: 550;
+  font-size: clamp(13px, 2dvh, 17px);
+}
+#bonus svg {
+  width: 1.8em;
+  height: 1.8em;
+}
+#meter {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  height: 5px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #334b72;
+  accent-color: #ff5886;
+  appearance: none;
+}
+#meter::-webkit-progress-bar {
+  background: #334b72;
+}
+#meter::-webkit-progress-value {
+  background: #ff5886;
+}
+#meter::-moz-progress-bar {
+  background: #ff5886;
+}
+#bonus.ready {
+  border-color: #ff6298;
+  background: #371739eb;
+  color: #ffe3f1;
+  box-shadow: 0 0 18px #ff39884d;
+}
+#bonus.ready #meter {
+  display: none;
+}
+#bonus.ready svg,
+#life {
+  animation: heartbeat 0.48s ease-in-out 2;
+}
+@keyframes heartbeat {
+  50% {
+    transform: scale(1.22);
+  }
+}
+#life {
+  margin: 0 auto 10px;
+  width: 62px;
+  height: 56px;
+  filter: drop-shadow(0 3px 10px #ed2565a6);
+}
+#offer:not([hidden]) ~ #home {
+  margin-top: 10px;
+  font-size: 17px;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  height: 32px;
+}
+#bonusHint {
+  color: #ffc6df;
+}
+@media (max-height: 540px) {
+  #life {
+    width: 32px;
+    height: 30px;
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 10px 8px 0;
+  }
+  #finish:has(#offer:not([hidden])) h2 {
+    display: inline;
+    font-size: 29px;
+  }
+  #finish:has(#offer:not([hidden])) #summary {
+    margin: 2px;
+    font-size: 16px;
+  }
+  #finish:has(#offer:not([hidden])) #summary b {
+    font-size: 25px;
+  }
+  #finish:has(#offer:not([hidden])) button {
+    height: 37px;
+    margin-top: 7px;
+    font-size: 18px;
+  }
+  #offer:not([hidden]) ~ #home {
+    height: 24px;
+  }
+}
+@media (max-width: 365px) {
+  #bonus {
+    font-size: 11px;
+    gap: 5px;
+    padding: 8px;
+  }
+}

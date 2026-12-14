@@ -135,3 +135,28 @@ test('repeat pickups display combined strength and remaining time', async ({ pag
   await expect(effects).toContainText('Growth 4× · 20s')
   await expect(effects).toContainText('Ghost · 12s')
 })
+
+test('earn a heart, continue once in the same arena, then start fresh', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    const p = w.player
+    w.snakes = [p]
+    p.score = 99
+    w.food = new w.food.constructor([{ x: p.x, y: p.y, color: 2, value: 1, expires: 10 }])
+  })
+  await expect(page.locator('#bonusLabel')).toHaveText('Second Chance ready')
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#title')).toHaveText('Second Chance')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#score')).toHaveText('100')
+  await expect(page.locator('#bonus')).toBeHidden()
+  await expect(page.locator('#effects')).toContainText('Ghost')
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#title')).toHaveText('Game over')
+  await expect(page.locator('#continue')).toBeHidden()
+  await page.locator('#again').click()
+  await expect(page.locator('#bonus')).toBeVisible()
+  await expect(page.locator('#meter')).toHaveJSProperty('max', 100)
+})
