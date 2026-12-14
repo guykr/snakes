@@ -71,6 +71,7 @@ export function cameraScale(snake, w, h) {
 
 export class Snake {
   constructor(x, y, angle, color, score = 0, initialTrail = Infinity) {
+    this.bonusProgress = 0
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
     this.pace = this.targetPace
@@ -115,8 +116,12 @@ export class Snake {
   }
 
   set score(value) {
+    // Credit gains at pickup time so releasing boost never banks skipped points.
+    const gain = value - (this.points ?? 0)
+    if (!this.boost && gain > 0) {
+      this.bonusProgress = Math.min(BONUS_SCORE, this.bonusProgress + gain)
+    }
     this.points = value
-    // Losing points cannot take away an earned heart or a personal best.
     this.peak = Math.max(this.peak ?? 0, value)
   }
 
@@ -253,7 +258,7 @@ export class World {
   }
 
   get hasContinue() {
-    return !this.continueUsed && this.player.peak >= BONUS_SCORE
+    return !this.continueUsed && this.player.bonusProgress >= BONUS_SCORE
   }
 
   revive() {

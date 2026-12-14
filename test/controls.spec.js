@@ -136,6 +136,35 @@ test('repeat pickups display combined strength and remaining time', async ({ pag
   await expect(effects).toContainText('Ghost · 12s')
 })
 
+test('boost freezes the heart meter until new points are earned at normal speed', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    w.snakes = [w.player]
+    w.food = new w.food.constructor()
+    w.player.score = 99
+  })
+  const feed = (value) => page.evaluate((value) => {
+    const w = window.round
+    const { x, y } = w.player
+    w.food.add({ x, y, value, color: 1, expires: 10 })
+  }, value)
+  const label = page.locator('#bonusLabel')
+  await page.keyboard.down('Space')
+  await expect(label).toHaveText('Meter paused · 99/100')
+  await feed(3)
+  await expect(page.locator('#score')).toHaveText('102')
+  await expect(page.locator('#meter')).toHaveJSProperty('value', 99)
+  await page.keyboard.up('Space')
+  await expect(label).toHaveText('Second Chance · 99/100')
+  await feed(1)
+  await expect(label).toHaveText('Second Chance ready')
+  await page.keyboard.down('Space')
+  await page.waitForFunction(() => window.round.player.boost)
+  await expect(label).toHaveText('Second Chance ready')
+})
+
 test('earn a heart, continue once in the same arena, then start fresh', async ({ page }) => {
   await page.locator('#start').click()
   await page.waitForFunction(() => window.round)

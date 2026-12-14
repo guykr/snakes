@@ -388,6 +388,27 @@ test('arena has 360 scattered powers and one opening pickup', () => {
   assert.equal(items.filter((f) => !f.power).length, 43206)
 })
 
+test('boosted meals and bites raise score and peak without charging Second Chance', () => {
+  const w = empty()
+  const p = w.player
+  p.score = 98
+  p.boost = true
+  p.activate('double')
+  w.food.add({ x: p.x, y: p.y, value: 3, expires: 10 })
+  w.eat(p)
+  assert.equal(p.score, 104)
+  w.kill(new Snake(400, 400, 0, 1), '', p)
+  assert.ok(p.score > 104)
+  assert.equal(p.peak, p.score)
+  assert.equal(p.bonusProgress, 98)
+  p.boost = false
+  w.step()
+  assert.equal(p.bonusProgress, 98)
+  p.x = 1
+  w.step()
+  assert.equal(w.revive(), false)
+})
+
 test('Second Chance requires 100 points and a death, and can only be spent once', () => {
   const early = empty()
   early.player.score = 99
@@ -492,6 +513,8 @@ test('boosting through several targets respects immunity, score floor, growth an
   p.boost = true
   w.step()
   assert.equal(p.score, 102)
+  assert.equal(p.bonusProgress, 0)
+  assert.equal(w.hasContinue, false)
   assert.deepEqual(
     targets.map((s) => s.score),
     [0, 450, 25, 0],

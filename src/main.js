@@ -80,7 +80,8 @@ $('sound').onclick = () => {
 audioIcon()
 $('best').textContent = best
 $('meter').max = BONUS_SCORE
-$('bonusHint').textContent = 'Reach ' + BONUS_SCORE + ' points to earn one Second Chance per run.'
+$('bonusHint').textContent =
+  'Earn ' + BONUS_SCORE + ' points without boosting for one Second Chance. Boosting pauses the meter.'
 $('continueHint').textContent =
   'Keep your score and size. Return with ' + REVIVE_SECONDS + ' seconds of Ghost.'
 select(Number(read('color')) || 0)
@@ -301,12 +302,13 @@ function controls(p) {
 
 function updateBonus() {
   if (world.continueUsed) return
-  const progress = Math.min(BONUS_SCORE, world.player.peak)
-  if ($('meter').value === progress && $('bonusLabel').textContent) return
-  $('meter').value = progress
-  $('bonusLabel').textContent = world.hasContinue
+  const { bonusProgress, boost } = world.player
+  const label = world.hasContinue
     ? 'Second Chance ready'
-    : 'Second Chance · ' + progress + '/' + BONUS_SCORE
+    : (boost ? 'Meter paused' : 'Second Chance') + ' · ' + bonusProgress + '/' + BONUS_SCORE
+  if ($('bonusLabel').textContent === label) return
+  $('meter').value = bonusProgress
+  $('bonusLabel').textContent = label
   if (world.hasContinue) {
     $('bonus').classList.add('ready')
     sound('bonus')

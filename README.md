@@ -14,7 +14,9 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 
 Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. Defeated snakes leave food along their trails for 36 seconds. At 100 points and above, the trail becomes a series of large food piles.
 
-Reach **100 points** to earn one Second Chance per run. After a death, choose Continue to keep your score and size in the same arena, or Start over for a fresh run. Continuing clears active powers and replaces them with three seconds of Ghost. Your old food drops disappear, and the border is still lethal.
+Earn **100 points at normal speed** for one Second Chance per run. Boosting pauses the meter. Points earned during boost still grow your snake and count toward your score, but never fill the meter. Release boost to resume from where you left off.
+
+After a death, choose Continue to keep your score and size in the same arena, or Start over for a fresh run. Continuing clears active powers and replaces them with three seconds of Ghost. Your old food drops disappear, and the border is still lethal.
 
 The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. Lime outlines and EAT badges mark edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
 
