@@ -426,40 +426,39 @@ test('each power animates on the snake with game time and clears on expiry', asy
   for (const effect of await sample()) expect(effect.visible).toBe(false)
 })
 
-test('neck badges pulse independently, stop on extension and respect reduced motion', async ({ page }) => {
-  const sample = () =>
-    page.evaluate(async () => {
-      const { Snake } = await import('/src/world.js')
-      const { snakePowers } = await import('/src/art.js')
-      const p = new Snake(240, 60, 0, 0)
-      for (const type of ['magnet', 'double', 'ghost']) p.activate(type)
-      const c = document.createElement('canvas').getContext('2d')
-      // Sample the centers on a straight neck, away from the countdown rings.
-      const draw = () => {
-        c.clearRect(0, 0, 300, 150)
-        snakePowers(c, p, 1)
-        return [212, 187, 161].map((x) => c.getImageData(x, 60, 1, 1).data[3])
-      }
-      const steady = draw()
-      p.effects.double = 2.75
-      const dim = draw()
-      p.effects.double = 2.5
-      const bright = draw()
-      p.effects.double = 1.75
-      p.activate('double')
-      const extended = draw()
-      p.effects.ghost = 0
-      return { steady, dim, bright, extended, expired: draw() }
-    })
+test('expiring Ghost flickers independently and steadies after extension', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const { steady, dim, bright, extended, expired } = await sample()
-  expect(steady).toEqual([255, 255, 255])
-  expect(dim[0]).toBe(255)
-  expect(dim[1]).toBeLessThan(150)
-  expect(dim[2]).toBe(255)
-  expect(bright).toEqual(steady)
-  expect(extended).toEqual(steady)
-  expect(expired).toEqual([255, 255, 0])
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect((await sample()).dim).toEqual(steady)
+  const samples = await page.evaluate(async () => {
+    const { Snake } = await import('/src/world.js')
+    const { powerEffects } = await import('/src/art.js')
+    const p = new Snake(210, 75, 0, 0)
+    p.activate('magnet')
+    p.activate('ghost')
+    const c = document.createElement('canvas').getContext('2d')
+    const opacity = (x) => {
+      const data = c.getImageData(x, 0, 65, 150).data
+      let sum = 0
+      for (let i = 3; i < data.length; i += 4) sum += data[i]
+      return sum
+    }
+    // Freeze motion and sample the Ghost trails and Magnet sparks separately.
+    const draw = () => {
+      c.clearRect(0, 0, 300, 150)
+      powerEffects(c, p, 0.25)
+      return { trails: opacity(30), sparks: opacity(235) }
+    }
+    const steady = draw()
+    p.effects.ghost = 2.75
+    const dim = draw()
+    p.effects.ghost = 2.5
+    const bright = draw()
+    p.effects.ghost = 1.75
+    p.activate('ghost')
+    return { steady, dim, bright, extended: draw() }
+  })
+  expect(samples.steady.sparks).toBeGreaterThan(0)
+  expect(samples.dim.sparks).toEqual(samples.steady.sparks)
+  expect(samples.dim.trails).toBeLessThan(samples.steady.trails / 2)
+  expect(samples.bright).toEqual(samples.steady)
+  expect(samples.extended).toEqual(samples.steady)
 })

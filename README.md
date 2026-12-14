@@ -35,7 +35,7 @@ The longest snake in each layer wears its crown. A snake at least three times as
 
 The field starts with 360 scattered power-ups and one on your opening path. Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
 
-Pink sparks spiral toward your head for Magnet. Gold bands travel down your body for Growth, and violet trails brighten when you boost with Ghost. These effects stack. Each effect and its neck badge flicker during its own final three seconds while a white ring counts down. Reduced motion keeps the badges and countdown rings and disables the power animations.
+Pink sparks spiral toward your head for Magnet. Gold bands travel down your body for Growth, and violet trails brighten when you boost with Ghost. These effects stack. Each effect flickers during its final three seconds. The timers in the upper left stay visible even when reduced motion disables the animations.
 
 - Magnet adds 9 seconds. Repeated pickups multiply pull speed and range by 1.5 each, up to 2.25× the original magnet.
 - Double growth adds 10 seconds. The multiplier rises from 2× to 4× to 8× and applies to food, trails, and bites.

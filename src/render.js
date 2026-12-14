@@ -9,7 +9,6 @@ import {
   dissolve,
   snakeArt,
   powerEffects,
-  snakePowers,
   obstacleArt,
   pellet,
   powerIcon,
@@ -661,10 +660,7 @@ export class Renderer {
           c.stroke()
           c.restore()
         }
-        if (s === p) {
-          powerEffects(c, s, t, dive)
-          snakePowers(c, s, z, dive, this.dpr)
-        }
+        if (s === p) powerEffects(c, s, t, dive)
       }
     }
     // Draw solid hazards above trails so a coiled rival can't hide spikes.
