@@ -662,6 +662,7 @@ dialog .primary {
 }
 
 #depth {
+  --shade: 215;
   position: fixed;
   top: calc(var(--control) + max(var(--pad), env(safe-area-inset-top)) + 12px);
   right: max(var(--pad), env(safe-area-inset-right));
@@ -670,26 +671,26 @@ dialog .primary {
   gap: 7px;
   padding: 7px 12px;
   border-radius: 18px;
-  border: 1.5px solid #608cc9;
-  background: #081936ed;
+  border: 1.5px solid hsl(var(--shade) 55% 59%);
+  background: hsl(var(--shade) 72% 12% / 93%);
   color: #dcefff;
   font-size: clamp(13px, 1.95dvh, 17px);
   font-weight: 550;
   pointer-events: none;
 }
 #depth svg {
-  color: #87cdff;
+  color: hsl(var(--shade) 100% 76%);
   font-size: 1.12em;
 }
 #nextLayer {
-  border-left: 1px solid #53759f;
+  border-left: 1px solid hsl(var(--shade) 36% 48%);
   padding-left: 7px;
-  color: #9fc8ff;
+  color: hsl(var(--shade) 100% 82%);
 }
 #depth.entering {
-  background: #12447e;
-  border-color: #98ecff;
-  box-shadow: 0 0 18px #60dcff80;
+  background: hsl(var(--shade) 65% 23%);
+  border-color: hsl(var(--shade) 100% 80%);
+  box-shadow: 0 0 18px hsl(var(--shade) 100% 69% / 50%);
 }
 @media (max-width: 600px) {
   #depth {

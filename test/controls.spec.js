@@ -288,6 +288,29 @@ test('diving switches the layer indicator and crown while keeping the run', asyn
 test.describe('phone rendering', () => {
   test.use({ viewport: { width: 360, height: 658 }, deviceScaleFactor: 2 })
 
+  test('depth shades blend during the dive and restore on ascent', async ({ page }) => {
+    const colors = await page.evaluate(async () => {
+      const { Renderer } = await import('/src/render.js')
+      const r = new Renderer(document.createElement('canvas'))
+      const sample = (layer, opacity = 0) => {
+        r.background(0, 0, 1, layer, opacity ? { from: layer - 1, opacity } : null)
+        return Array.from(r.c.getImageData(360, 658, 1, 1).data)
+      }
+      const opening = sample(1)
+      const start = sample(2, 1)
+      const middle = sample(2, 0.5)
+      const depths = Array.from({ length: 8 }, (_, i) => sample(i + 2))
+      return { opening, start, middle, depths, restored: sample(1) }
+    })
+    expect(colors.start).toEqual(colors.opening)
+    expect(colors.restored).toEqual(colors.opening)
+    expect(new Set([colors.opening, ...colors.depths].map(String)).size).toBe(9)
+    colors.middle.forEach((channel, i) => {
+      const average = (colors.opening[i] + colors.depths[0][i]) / 2
+      expect(Math.abs(channel - average)).toBeLessThanOrEqual(2)
+    })
+  })
+
   test('sustained slow frames reduce Layer 4 resolution without moving the camera', async ({ page }) => {
     const sizes = await page.evaluate(async () => {
       const { Renderer } = await import('/src/render.js')

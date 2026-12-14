@@ -1,6 +1,6 @@
 import { diveFrame, drawWake } from './dive.js'
 import { TILE } from './food.js'
-import { paintSky } from './sky.js'
+import { paintSky, shadeSky } from './sky.js'
 import {
   DEATH_DURATION,
   drainColor,
@@ -143,6 +143,8 @@ export class Renderer {
   }
 
   resize() {
+    this.skyLayer = null
+    this.oldSky = null
     const w = window.innerWidth,
       h = window.innerHeight
     // A larger viewport should retain at least the usual desktop pixel budget.
@@ -214,10 +216,23 @@ export class Renderer {
     this.zoom = null
   }
 
-  background(x = 0, y = 0, z = 1) {
+  background(x = 0, y = 0, z = 1, layer = 1, dive = null) {
     const { c, w, h, dpr } = this
+    if (this.skyLayer !== layer) {
+      // Reuse the departing sky unless a resize invalidated it mid-dive.
+      if (dive?.opacity) {
+        this.oldSky = this.skyLayer === dive.from ? this.sky : shadeSky(this.bg, dive.from)
+      }
+      this.sky = shadeSky(this.bg, layer)
+      this.skyLayer = layer
+    }
     c.resetTransform()
-    c.drawImage(this.bg, 0, 0)
+    c.drawImage(this.sky, 0, 0)
+    if (this.oldSky && dive?.opacity) {
+      c.globalAlpha = dive.opacity
+      c.drawImage(this.oldSky, 0, 0)
+      c.globalAlpha = 1
+    } else this.oldSky = null
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
     c.save()
     const s = z * 0.59
@@ -463,7 +478,7 @@ export class Renderer {
     const left = x * z - w / 2,
       top = y * z - h / 2
     this.head = { x: p.x * z - left, y: p.y * z - top }
-    this.background(left, top, z)
+    this.background(left, top, z, p.layer, dive)
     c.save()
     c.translate(-left, -top)
     c.scale(z, z)

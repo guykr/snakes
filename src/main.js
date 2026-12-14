@@ -2,6 +2,7 @@ import '@fontsource-variable/fredoka'
 import './style.css'
 import { unlock, play, setBoost, setMuted } from './audio.js'
 import { Renderer } from './render.js'
+import { layerHue } from './sky.js'
 import { DEATH_DURATION, palette, powers, powerIcon } from './art.js'
 import { World, STEP, BONUS_SCORE, REVIVE_SECONDS, layerStart } from './world.js'
 
@@ -327,6 +328,7 @@ function feedback() {
     renderer.layer = p.layer
     renderer.clearEffects()
     $('layer').textContent = 'Layer ' + p.layer
+    $('depth').style.setProperty('--shade', layerHue(p.layer))
     $('nextLayer').textContent = '↓ at ' + layerStart(p.layer + 1).toLocaleString('en-US')
   }
   $('depth').classList.toggle('entering', p.layerGrace > 0)

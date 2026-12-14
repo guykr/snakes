@@ -1,3 +1,30 @@
+// Keep the opening sky blue. Beyond the first six layers, advance by
+// the golden angle so adjoining depths stay visually distinct.
+const hues = [215, 175, 273, 338, 33, 143]
+export function layerHue(layer) {
+  return hues[layer - 1] ?? (hues.at(-1) + (layer - hues.length) * 137.508) % 360
+}
+
+// Recolor just the baked sky, preserving cloud texture and star brightness.
+export function shadeSky(sky, layer) {
+  if (layer === 1) return sky
+  const canvas = document.createElement('canvas')
+  const w = (canvas.width = sky.width)
+  const h = (canvas.height = sky.height)
+  const c = canvas.getContext('2d', { alpha: false })
+  c.drawImage(sky, 0, 0)
+  const hue = layerHue(layer)
+  const tint = c.createLinearGradient(0, 0, w, h)
+  tint.addColorStop(0, `hsl(${hue - 16} 85% 43%)`)
+  tint.addColorStop(0.5, `hsl(${hue} 80% 43%)`)
+  tint.addColorStop(1, `hsl(${hue + 18} 85% 43%)`)
+  c.globalCompositeOperation = 'color'
+  c.globalAlpha = 0.87
+  c.fillStyle = tint
+  c.fillRect(0, 0, w, h)
+  return canvas
+}
+
 // Bake the nebula at resize time. Several layers of smoothed noise give
 // the clouds a fine grain without putting a filter in the frame loop.
 export function paintSky(ctx, w, h) {
