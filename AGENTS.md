@@ -1,9 +1,14 @@
 # Snake Rush
 
 Read the relevant gameplay section in [README.md](README.md) before changing a rule.
-Check `git status --short` first. Keep edits focused, stage explicit paths, and make
-small local commits as you go. Preserve unrelated work, `.codex-attachments/` and
-existing `previews/`. Build and test output stays out of Git.
+Check `git status -sb` and `git worktree list` first. Use a separate branch for
+each task. Continue on the assigned branch or create `codex/<task>` from the
+intended base before editing. Keep commits off `main`. Use separate worktrees
+for concurrent tasks so switching branches cannot disrupt another session.
+
+Stage explicit paths and make small local commits as you go. Preserve unrelated
+work, `.codex-attachments/` and existing `previews/`. Build and test output stays
+out of Git.
 
 <!-- codebase-memory-mcp:start -->
 # Codebase Knowledge Graph (codebase-memory-mcp)
