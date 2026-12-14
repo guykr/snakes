@@ -36,9 +36,21 @@ After the first three seconds, rivals anticipate your route and dash across it. 
 
 The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
 
+## Play over Wi-Fi
+
+Connect the computer and phone to the same trusted network. From the project folder on the host, run `npm run lan -- --host <LAN-IP>` with the computer's local IPv4 address. On a Mac with Wi-Fi on en0, you can use
+
+```sh
+npm run lan -- --host "$(ipconfig getifaddr en0)"
+```
+
+Open the Network URL printed by Vite on the other device. Keep the host awake and the command running while playing. Press Ctrl+C to stop sharing. Restart the command to pick up code changes or a new Wi-Fi address.
+
+This serves the built game on port 4173. Each browser runs its own arena with computer-controlled rivals and saves its own scores.
+
 ## Development
 
-Use a current Node.js LTS version. Run `npm ci` and `npm run dev`. For phone testing on a trusted local network, run `npm run dev -- --host` and visit the network address shown by Vite.
+Use a current Node.js LTS version. Run `npm ci` and `npm run dev`.
 
 - `npm test` runs simulation tests.
 - `npx playwright install chromium` installs the test browser.

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "lan": "npm run build && vite preview --port 4173 --strictPort",
     "test": "node --test test/*.test.js",
     "test:browser": "npm run build && playwright test"
   },
