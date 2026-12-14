@@ -204,3 +204,59 @@ test('the crown changes hands on growth and death', () => {
   w.step()
   assert.equal(w.leader, rival)
 })
+
+test('consecutive growth pickups multiply food in the same step and add full time', () => {
+  const w = empty(),
+    p = w.player
+  p.activate('double')
+  for (let i = 0; i < 360; i++) p.move(STEP)
+  const food = { x: p.x, y: p.y, value: 3, expires: 60 }
+  w.food = new FoodGrid([food, { x: p.x, y: p.y, power: 'double' }])
+  w.eat(p)
+  assert.equal(p.score, 12)
+  assert.equal(p.growthMultiplier, 4)
+  assert.ok(Math.abs(p.effects.double - 17) < 1e-8)
+  p.activate('double')
+  p.activate('double')
+  assert.equal(p.growthMultiplier, 8)
+  assert.ok(Math.abs(p.effects.double - 37) < 1e-8)
+  for (let i = 0; i < 37 * 120; i++) p.move(STEP)
+  assert.equal(p.growthMultiplier, 1)
+  p.activate('double')
+  assert.equal(p.growthMultiplier, 2)
+})
+
+test('magnet strength compounds independently of ghost, then resets', () => {
+  const w = empty(),
+    p = w.player
+  const pellet = { x: p.x + 240, y: p.y, value: 1 }
+  w.food.add(pellet)
+  p.activate('magnet')
+  w.eat(p)
+  assert.equal(pellet.x, p.x + 240)
+  p.activate('magnet')
+  p.activate('ghost')
+  p.activate('ghost')
+  w.eat(p)
+  assert.equal(pellet.x, p.x + 240 - STEP * 450 * 1.5)
+  assert.equal(p.effects.magnet, 18)
+  assert.equal(p.effects.ghost, 12)
+  p.activate('magnet')
+  p.activate('magnet')
+  assert.equal(p.magnetMultiplier, 2.25)
+  for (let i = 0; i < 12 * 120; i++) p.move(STEP)
+  assert.equal(p.effects.ghost, 0)
+  assert.equal(p.magnetMultiplier, 2.25)
+  for (let i = 0; i < 24 * 120; i++) p.move(STEP)
+  assert.equal(p.magnetMultiplier, 0)
+})
+
+test('growth powers compound on the instant part of a bite', () => {
+  const w = empty(),
+    p = w.player
+  p.activate('double')
+  p.activate('double')
+  const rival = new Snake(500, 500, 0, 2)
+  w.kill(rival, '', p)
+  assert.equal(p.score, 4 * Math.ceil(rival.path.length / 3))
+})

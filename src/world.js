@@ -69,6 +69,8 @@ export class Snake {
     this.boost = false
     this.dead = false
     this.effects = { magnet: 0, double: 0, ghost: 0 }
+    this.growthMultiplier = 1
+    this.magnetMultiplier = 0
     this.think = rand(0, 0.14)
     this.path = []
     for (let i = Math.floor(this.length / SPACE); i >= 0; i--) {
@@ -107,8 +109,20 @@ export class Snake {
     return taper(index / (this.path.length - 1))
   }
 
+  activate(power) {
+    // Extra pickups always bank their full time, even at maximum strength.
+    this.effects[power] += POWERS[power]
+    if (power === 'double') this.growthMultiplier = Math.min(8, this.growthMultiplier * 2)
+    if (power === 'magnet') this.magnetMultiplier = Math.min(2.25, this.magnetMultiplier * 1.5 || 1)
+  }
+
   move(dt) {
-    for (const k in this.effects) this.effects[k] = Math.max(0, this.effects[k] - dt)
+    for (const k in this.effects) {
+      const left = this.effects[k] - dt
+      this.effects[k] = left > 1e-9 ? left : 0
+    }
+    if (!this.effects.double) this.growthMultiplier = 1
+    if (!this.effects.magnet) this.magnetMultiplier = 0
     const turn = dt * Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
     this.angle += Math.max(-turn, Math.min(turn, difference(this.target, this.angle)))
     this.speed += ((this.boost ? 324 : 158) - this.speed) * (1 - Math.exp(-16 * dt))
@@ -258,24 +272,27 @@ export class World {
   }
 
   eat(s) {
-    const magnet = s.effects.magnet > 0
+    const magnet = s.magnetMultiplier
     const reach = s.radius + 6
-    const range = magnet ? 185 : reach + 11
+    const range = Math.max(185 * magnet, reach + 11)
+    let nutrition = 0
     for (const f of this.food.near(s, range)) {
       const d = dist2(s, f)
       if (d > (reach + (f.power ? 11 : 0)) ** 2) {
-        if (magnet && !f.power && d < 185 ** 2) {
-          const t = Math.min(0.4, (STEP * 450) / Math.sqrt(d))
+        if (magnet && !f.power && d < (185 * magnet) ** 2) {
+          const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
           this.food.pull(f, s, t)
         }
         continue
       }
-      if (f.power) s.effects[f.power] = POWERS[f.power]
-      else s.score += f.value * (s.effects.double > 0 ? 2 : 1)
+      if (f.power) s.activate(f.power)
+      else nutrition += f.value
       if (s === this.player) this.events.push({ type: 'eat', food: f })
       this.food.remove(f)
       if (!f.expires) this.scatter(f.power, f)
     }
+    // Apply all pickups collected together before scoring this step's food.
+    s.score += nutrition * s.growthMultiplier
   }
 
   kill(s, reason, hunter) {
@@ -283,7 +300,7 @@ export class World {
     if (s === this.player) this.reason = reason
     else this.respawns.push(this.time + rand(2, 4))
     // A bite awards one third of the trail's usual food directly.
-    const gain = hunter ? Math.ceil(s.path.length / 3) : 0
+    const gain = hunter ? Math.ceil(s.path.length / 3) * hunter.growthMultiplier : 0
     if (hunter) hunter.score += gain
     for (let i = 0; i < s.path.length; i += 3) {
       this.food.add({ ...s.path[i], value: hunter ? 2 : 3, color: s.color, expires: this.time + 36 })

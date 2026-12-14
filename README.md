@@ -16,9 +16,11 @@ Press Escape or P to pause. Your own tail is safe. Avoid the border and other sn
 
 The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. A green + marks edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
 
-- Magnet pulls food closer for 9 seconds.
-- Double growth doubles points for 10 seconds.
-- Ghost lets you pass through rivals for 6 seconds. The border remains lethal.
+Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
+
+- Magnet adds 9 seconds. Repeated pickups multiply pull speed and range by 1.5 each, up to 2.25× the original magnet.
+- Double growth adds 10 seconds. The multiplier rises from 2× to 4× to 8× and applies to food, trails, and bites.
+- Ghost adds 6 seconds of safe passage through rivals. The border remains lethal.
 
 The camera pulls back as your snake grows longer and thicker. The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
 

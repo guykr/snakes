@@ -118,3 +118,20 @@ test('selecting a head persists, and the crown and score follow a successful bit
   await page.reload()
   await expect(page.locator('#style')).toHaveText('Classic')
 })
+
+test('repeat pickups display combined strength and remaining time', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    const { x, y } = w.player
+    w.food = new w.food.constructor()
+    for (const power of ['magnet', 'double', 'ghost', 'magnet', 'double', 'ghost']) {
+      w.food.add({ x, y, power })
+    }
+  })
+  const effects = page.locator('#effects')
+  await expect(effects).toContainText('Magnet 1.5× · 18s')
+  await expect(effects).toContainText('Growth 4× · 20s')
+  await expect(effects).toContainText('Ghost · 12s')
+})

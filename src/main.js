@@ -86,9 +86,9 @@ for (const [key, [name, i]] of Object.entries(powers)) {
   icon.width = icon.height = 120
   powerIcon(icon.getContext('2d'), key, 60, 60, 33, 0)
   const description = {
-    magnet: 'Attract food for 9s',
-    double: 'Grow twice as fast for 10s',
-    ghost: 'Pass through rivals for 6s',
+    magnet: '+9s each. Pull up to 2.25× farther.',
+    double: '+10s each. Stack 2×, 4×, then 8×.',
+    ghost: '+6s each. Pass through rivals.',
   }[key]
   item.innerHTML =
     '<span><b style="color:' + palette[i][1] + '">' + name + '</b><br>' + description + '</span>'
@@ -304,9 +304,12 @@ function feedback() {
   world.events.length = 0
   let html = world.time < biteUntil ? '<div style="color:#bbff49">' + biteText + '</div>' : ''
   for (const [key, [name, i]] of Object.entries(powers)) {
-    if (p.effects[key] > 0)
-      html +=
-        '<div style="color:' + palette[i][1] + '">' + name + ' ' + Math.ceil(p.effects[key]) + 's</div>'
+    if (!p.effects[key]) continue
+    let label = name
+    if (key === 'double') label = 'Growth ' + p.growthMultiplier + '×'
+    if (key === 'magnet' && p.magnetMultiplier > 1) label += ' ' + p.magnetMultiplier + '×'
+    html +=
+      '<div style="color:' + palette[i][1] + '">' + label + ' · ' + Math.ceil(p.effects[key]) + 's</div>'
   }
   if (html !== lastEffects) $('effects').innerHTML = lastEffects = html
 }
