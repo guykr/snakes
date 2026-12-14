@@ -3,7 +3,7 @@
 export const STEP = 1 / 120
 export const starters = ['Pip', 'Boba', 'Sunny']
 export const species = [...starters, 'Puff', 'Manta', 'Shark', 'Sea Dragon']
-export const goals = [6, 9, 12, 15, 18]
+export const goals = [6, 10, 14, 18, 22]
 const population = 56
 const tau = 2 * Math.PI
 const distance = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
@@ -13,7 +13,7 @@ const turn = (angle, target, limit) => {
 }
 
 export function creature(x, y, radius, kind, color, angle = 0) {
-  return { x, y, radius, kind, color, angle, target: angle, speed: 0, rethink: 0, dead: false }
+  return { x, y, radius, kind, color, angle, target: angle, speed: 0, rethink: 0, meals: 0, dead: false }
 }
 
 export class Ocean {
@@ -39,35 +39,42 @@ export class Ocean {
     this.animals = [p]
     if (!this.populate) return
     // A gentle first catch gives the player time to learn the size markers.
+    const rotation = p.angle + (this.level === 1 ? 0 : (Math.random()-0.5) * 1.8)
+    const cos = Math.cos(rotation), sin = Math.sin(rotation)
     for (const [x, y, radius, kind, color, angle] of [
       [135, 0, 17, 2, 2, Math.PI],
-      [295, -60, 21, 1, 3, 1.5],
+      [285, -78, 21, 1, 3, 1.7],
       [105, 174, 14, 0, 4, 2],
       [-162, -114, 22, 3, 5, 0],
       [-60, -300, 38, 1, 1, 0.4],
-      [390, 190, 43, 4, 4, -2.3],
+      [370, 201, 43, 4, 4, 2.75],
       [-370, 100, 36, 3, 2, -0.5],
+      [440, -142, 18, 2, 0, 2.9],
+      [55, -144, 16, 1, 2, -0.3],
     ]) {
-      const a = creature(p.x + x * Math.cos(p.angle) - y * Math.sin(p.angle),
-        p.y + x * Math.sin(p.angle) + y * Math.cos(p.angle),
-        radius, kind, color, p.angle + angle)
+      const a = creature(p.x + x * cos - y * sin,
+        p.y + x * sin + y * cos,
+        radius, (kind + this.level - 1) % species.length, color, rotation + angle)
       a.rethink = 1.2
       this.animals.push(a)
     }
-    this.restock()
+    this.restock(true)
   }
 
-  restock() {
+  restock(initial = false) {
     const p = this.player
     // Replace distant swimmers outside the action, never on top of a hunter.
     for (let tries = 0; this.animals.length < population && tries < 180; tries++) {
       const angle = Math.random() * tau
-      const d = Math.sqrt(440 ** 2 + Math.random() * (1060 ** 2 - 440 ** 2))
-      const small = Math.random() < 0.73 - this.level * 0.04
+      const min = initial ? 460 : 810
+      const d = Math.sqrt(min ** 2 + Math.random() * (1060 ** 2 - min ** 2))
+      const small = Math.random() < 0.84 - this.level * 0.05
       const radius = small ? 12 + Math.floor(Math.random() * 16) : 28 + Math.floor(Math.random() * 23)
       const kind = Math.floor(Math.random() * Math.min(4 + this.level, species.length))
       const a = creature(p.x + d * Math.cos(angle), p.y + d * Math.sin(angle),
         radius, kind, Math.floor(Math.random() * 6), angle + Math.PI)
+      // Keep the introductory route clear of randomly generated threats.
+      if (initial && !small && a.x > p.x && Math.abs(a.y - p.y) < 230 && this.level === 1) continue
       if (this.animals.every(b => distance(a, b) > (radius + b.radius + 30) ** 2))
         this.animals.push(a)
     }
@@ -100,7 +107,7 @@ export class Ocean {
     const player = a === this.player
     if (!player && (a.rethink -= STEP) <= 0) this.steer(a)
     a.angle = turn(a.angle, a.target, STEP * (player ? 8 : 3))
-    const speed = player ? (a.boost ? 310 : 155) : 65 + this.level * 8 + a.radius * 0.5
+    const speed = player ? (a.boost ? 265 : 132) : 47 + this.level * 8 + a.radius * 0.45
     a.speed += (speed - a.speed) * STEP * 9
     a.x += Math.cos(a.angle) * a.speed * STEP
     a.y += Math.sin(a.angle) * a.speed * STEP
@@ -125,6 +132,8 @@ export class Ocean {
     prey.dead = true
     if (hunter !== this.player) {
       hunter.radius += 2
+      if (++hunter.meals % 3 === 0 && hunter.kind < species.length - 1)
+        hunter.kind = Math.max(starters.length, hunter.kind + 1)
       if (prey === this.player) this.events.push({ type: 'death', hunter })
       return
     }
