@@ -10,7 +10,7 @@ Blue silhouettes are live snakes swimming below you. You can cross them safely. 
 
 When you or a rival lands on a deeper layer, a blue shockwave pushes nearby snakes away on that layer. It reaches about five snake widths from the landing point and hits hardest near the center. A return dive after floating also creates a wave. Rising to a shallower layer does not.
 
-Two obstacles appear from Layer 2 onward. Only your head triggers them.
+Two obstacles appear from Layer 2 onward. Only your head triggers them. Both keep a consistent size on screen as you grow. Their positions stay fixed, and their contact boundaries follow the visible obstacles as the camera zooms out.
 
 - **Cyan repellers** bounce snakes away. Hold boost as you hit one to float up exactly one layer for five seconds. You can eat and hunt there. When the countdown ends, you dive to the layer for your current score. Another repeller during the float just bounces you away.
 - **Red spikes** kill on contact even with Ghost. The arrival ring protects against both obstacles while you steer clear. Second Chance works after a spike hit.

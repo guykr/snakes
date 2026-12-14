@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { World, Snake, SIZE, STEP, LAYER_GRACE, FLOAT_SECONDS } from '../src/world.js'
+import { World, Snake, SIZE, STEP, LAYER_GRACE, FLOAT_SECONDS, cameraScale } from '../src/world.js'
 import { FoodGrid } from '../src/food.js'
 import { liftFrame, diveFrame } from '../src/dive.js'
 
@@ -9,6 +9,7 @@ function approach(type, score = 275) {
   const w = new World(0, false)
   w.populated = true
   const s = new Snake(0, 0, 0, 0, score)
+  w.player = s
   const field = w.obstaclesAt(s.layer)
   const o = field.items.find((item) => item.type === type && Math.abs(item.x - SIZE / 2) < 2000)
   w.player = new Snake(o.x - s.radius - o.radius * (type === 'spikes' ? 0.9 : 1), o.y, 0, 0, score)
@@ -25,6 +26,52 @@ test('obstacles start on Layer 2, scale with depth and only respond to the activ
   p.score = 40
   w.step()
   assert.ok(!p.dead)
+})
+
+test('spikes and repellers keep their screen size and contact rim across depths', () => {
+  const w = new World(0, false)
+  w.populated = true
+  const sizes = [[390, 844], [1280, 720]]
+  const baseline = []
+  for (const score of [150, 599, 600, 2399, 2400, 9599, 9600, 38399, 38400, 160000, 1000000]) {
+    const p = new Snake(SIZE / 2, SIZE / 2, 0, 0, score, 0)
+    w.player = p
+    const field = w.obstaclesAt(p.layer)
+    for (const type of ['spikes', 'repeller']) {
+      const o = field.items.find(item => item.type === type)
+      sizes.forEach(([width, height], i) => {
+        const diameter = 2 * o.radius * cameraScale(p, width, height)
+        baseline[i] ??= diameter
+        assert.ok(Math.abs(diameter - baseline[i]) < 0.01)
+      })
+      const edge = o.x + o.radius * (type === 'spikes' ? 0.9 : 1)
+      assert.equal(field.contact({ x: edge - 0.1, y: o.y }, 0), o)
+      assert.equal(field.contact({ x: edge + 0.1, y: o.y }, 0), undefined)
+    }
+  }
+})
+
+test('obstacle size follows smooth zoom through a big meal without moving the grid', () => {
+  const w = new World(0, false)
+  const p = new Snake(SIZE / 2, SIZE / 2, 0, 0, 160)
+  w.player = p
+  w.snakes = [p]
+  w.populated = true
+  w.food = new FoodGrid()
+  p.layerGrace = 2
+  const o = w.obstaclesAt(2).items[0]
+  const { x, y, radius } = o
+  const scale = () => cameraScale(p, 390, 844)
+  const start = scale()
+  w.food.add({ x: p.x, y: p.y, value: 400, expires: 20 })
+  for (let i = 0; i < 100; i++) {
+    w.step()
+    assert.equal(w.obstaclesAt(2).items[0], o)
+    assert.ok(Math.abs(o.radius * scale() - radius * start) < 0.01)
+    if (!i) assert.ok(scale() < start && scale() > start * 0.98)
+  }
+  assert.ok(scale() < start * 0.8)
+  assert.deepEqual([o.x, o.y], [x, y])
 })
 
 test('a regular repeller hit bounces outward once, without changing score or depth', () => {

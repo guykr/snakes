@@ -547,8 +547,7 @@ export class Renderer {
     const { w, h, c } = this
     const p = world.player,
       t = world.time
-    const scale = cameraScale(p, w, h)
-    this.zoom = this.zoom === null ? scale : this.zoom + (scale - this.zoom) * (1 - Math.exp(-3 * dt))
+    this.zoom = cameraScale(p, w, h)
     const dive = diveFrame(p, this.diveFrom) ?? liftFrame(p, this.diveFrom)
     const z = this.zoom * (dive?.zoom ?? 1)
     const x = clamp(p.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))

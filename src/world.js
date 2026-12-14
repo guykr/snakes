@@ -94,10 +94,14 @@ function zoomFactor(length) {
   return Math.min((SIZE + 160) / 790, (1 + Math.max(0, length - 300) / 640) ** 0.39)
 }
 
+function cameraZoom(snake) {
+  return snake.viewZoom ?? 1 / zoomFactor(snake.length)
+}
+
 export function cameraScale(snake, w, h) {
   const side = Math.min(w, h)
   const base = side / (side < 600 ? 510 : 790)
-  return Math.max(side / (SIZE + 160), base / zoomFactor(snake.length))
+  return base * cameraZoom(snake)
 }
 
 export class Snake {
@@ -394,7 +398,9 @@ export class World {
       const scale = zoomFactor(185 + layerStart(layer) * 5)
       this.obstacleFields.set(layer, new ObstacleField(layer, SIZE, scale))
     }
-    return this.obstacleFields.get(layer)
+    const field = this.obstacleFields.get(layer)
+    if (layer === this.player.layer) field.setZoom(cameraZoom(this.player))
+    return field
   }
 
   repel(s, obstacle) {
@@ -762,6 +768,7 @@ export class World {
 
   step() {
     if (this.player.dead) return
+    const zoom = cameraZoom(this.player)
     this.time += STEP
     this.tick++
     for (let i = this.waves.length - 1; i >= 0; i--) {
@@ -830,6 +837,10 @@ export class World {
         this.respawns.push(this.time + 1)
       }
     }
+    // Ease zoom on the simulation clock so obstacle art and contact stay in
+    // sync even during a large meal or when the display skips a frame.
+    const target = 1 / zoomFactor(this.player.length)
+    this.player.viewZoom = zoom + (target - zoom) * (1 - Math.exp(-3 * STEP))
     for (const s of this.snakes) {
       if (s.descending && s.layerGrace <= LAYER_GRACE - LANDING_DELAY) this.land(s)
     }

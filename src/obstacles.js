@@ -1,10 +1,14 @@
+const BASE_RADIUS = 38
+
 // One obstacle per jittered cell. Collision probes only visit the cells
 // overlapped by the head, even when the camera covers the whole arena.
 export class ObstacleField {
   constructor(layer, size, scale) {
     this.count = Math.max(2, 2 * Math.round(size / (2 * 650 * scale)))
     this.cell = size / this.count
+    // Preserve the original spacing for background rivals until the first visit.
     this.radius = this.cell * 0.073
+    const field = this
     this.items = []
     let seed = layer * 73819
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -14,11 +18,18 @@ export class ObstacleField {
         this.items.push({
           x: position(col),
           y: position(row),
-          radius: this.radius,
+          get radius() {
+            return field.radius
+          },
           type: (row + col + layer) % 2 ? 'spikes' : 'repeller',
         })
       }
     }
+  }
+
+  // Share the contact radius with every sprite without resizing the grid.
+  setZoom(zoom) {
+    this.radius = BASE_RADIUS / zoom
   }
 
   contact(point, radius) {
