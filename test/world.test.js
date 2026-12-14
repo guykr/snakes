@@ -380,3 +380,83 @@ test('a giant continues inside the field, including its tail, with temporary pro
   assert.equal(p.dead, false)
   assert.equal(p.effects.ghost, 0)
 })
+
+test('Ghost Drain requires boost and steals once per rival across stacked Ghost time', () => {
+  const w = empty(),
+    p = w.player
+  const rival = new Snake(p.x, p.y + 110, Math.PI / 2, 1, 120)
+  w.snakes.push(rival)
+  p.activate('ghost')
+  w.step()
+  assert.equal(rival.score, 120)
+  assert.ok(p.canDrain(rival))
+  const before = rival.path.length
+  p.boost = true
+  w.step()
+  assert.equal(p.score, 24)
+  assert.equal(rival.score, 96)
+  assert.ok(rival.path.length < before)
+  assert.equal(rival.dead, false)
+  assert.equal(w.food.drops.size, 0)
+  assert.equal(p.canDrain(rival), false)
+  p.activate('ghost')
+  w.step()
+  assert.equal(p.score, 24)
+  assert.equal(w.events.filter((e) => e.type === 'drain').length, 1)
+  p.effects.ghost = STEP
+  p.move(STEP)
+  assert.equal(p.canDrain(rival), false)
+  p.activate('ghost')
+  assert.ok(p.canDrain(rival))
+})
+
+test('boosting through several targets respects immunity, score floor, growth and theft cap', () => {
+  const w = empty(),
+    p = w.player
+  // The trails cross the ghost at different angles, with all heads clear.
+  const targets = [1, 500, 25, 0].map((score, i) => {
+    const angle = (i * Math.PI) / 4
+    const distance = i === 1 ? 320 : 125
+    const target = new Snake(
+      p.x + Math.cos(angle) * distance,
+      p.y + Math.sin(angle) * distance,
+      angle,
+      2,
+      score,
+    )
+    target.think = 1
+    return target
+  })
+  targets[2].activate('ghost')
+  w.snakes.push(...targets)
+  p.activate('ghost')
+  p.activate('double')
+  p.boost = true
+  w.step()
+  assert.equal(p.score, 102)
+  assert.deepEqual(
+    targets.map((s) => s.score),
+    [0, 450, 25, 0],
+  )
+  assert.equal(p.drained.size, 2)
+})
+
+test('a rival stealing points cannot revoke a banked heart or erase a peak score', () => {
+  const w = empty(),
+    p = w.player
+  p.score = 105
+  const rival = new Snake(p.x, p.y, Math.PI, 2)
+  rival.think = 1
+  rival.activate('ghost')
+  rival.boost = true
+  w.snakes.push(rival)
+  w.step()
+  assert.equal(p.score, 84)
+  assert.equal(p.peak, 105)
+  assert.ok(w.hasContinue)
+  p.x = 1
+  w.step()
+  assert.ok(w.revive())
+  assert.equal(w.player.peak, 105)
+  assert.equal(w.player.score, 84)
+})

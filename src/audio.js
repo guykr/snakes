@@ -18,6 +18,8 @@ export function play(sound) {
     choose: [450],
     start: [330, 494, 659],
     power: [523, 659, 784, 1047],
+    drain: [415, 622, 830, 1244],
+    drained: [369, 277, 185],
     death: [262, 196, 147, 110],
   }[sound]
   frequencies.forEach((hz, i) => {

@@ -650,3 +650,13 @@ dialog .primary {
     padding: 8px;
   }
 }
+.drainHint {
+  display: block;
+  padding: 0 12px;
+  color: #f3d5ff;
+  text-shadow:
+    0 1px 4px #10071f,
+    0 1px 8px #10071f;
+  font-weight: 600;
+  font-size: clamp(14px, 2dvh, 17px);
+}

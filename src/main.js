@@ -51,6 +51,7 @@ let state = 'menu',
   deathTime = 0
 let lastLeader,
   biteText,
+  biteColor,
   biteUntil = 0
 let lastEffects = ''
 const keys = new Set(),
@@ -92,7 +93,7 @@ for (const [key, [name, i]] of Object.entries(powers)) {
   const description = {
     magnet: '+9s each. Pull up to 2.25× farther.',
     double: '+10s each. Stack 2×, 4×, then 8×.',
-    ghost: '+6s each. Pass through rivals.',
+    ghost: '+6s. Boost through rivals to steal 20% of their score, up to 50 each.',
   }[key]
   item.innerHTML =
     '<span><b style="color:' + palette[i][1] + '">' + name + '</b><br>' + description + '</span>'
@@ -135,6 +136,7 @@ function start() {
   biteUntil = 0
   renderer.zoom = null
   renderer.particles = []
+  renderer.drains = []
   renderer.head = null
   $('score').textContent = '0'
   $('bonus').classList.remove('ready')
@@ -146,9 +148,9 @@ function start() {
 function finish(paused) {
   show(paused ? 'paused' : 'over')
   const score = world.player.score
-  const record = score > best
+  const record = world.player.peak > best
   if (!paused && record) {
-    best = score
+    best = world.player.peak
     $('best').textContent = score
     save('best', best)
   }
@@ -178,6 +180,7 @@ $('continue').onclick = () => {
   biteUntil = 0
   renderer.head = null
   renderer.particles = []
+  renderer.drains = []
   renderer.zoom = null
   show('playing')
   sound('start')
@@ -295,7 +298,7 @@ function controls(p) {
 
 function updateBonus() {
   if (world.continueUsed) return
-  const progress = Math.min(BONUS_SCORE, world.player.score)
+  const progress = Math.min(BONUS_SCORE, world.player.peak)
   if ($('meter').value === progress && $('bonusLabel').textContent) return
   $('meter').value = progress
   $('bonusLabel').textContent = world.hasContinue
@@ -321,7 +324,20 @@ function feedback() {
   }
   if (leader && $('leaderScore').textContent !== String(leader.score))
     $('leaderScore').textContent = leader.score
-  for (const { type, food, snake, hunter, gain } of world.events) {
+  for (const event of world.events) {
+    const { type, food, snake, hunter, gain, stolen } = event
+    if (type === 'drain') {
+      renderer.drain(event)
+      if (hunter === p || snake === p) {
+        const attacking = hunter === p
+        sound(attacking ? 'drain' : 'drained')
+        $('score').textContent = p.score
+        biteColor = attacking ? '#f2bdff' : '#ff899a'
+        biteText = attacking ? 'Drained ' + snake.name + ' +' + gain : hunter.name + ' stole ' + stolen
+        biteUntil = world.time + 1.5
+      }
+      continue
+    }
     if (type === 'eat') {
       sound(food.power ? 'power' : 'eat')
       renderer.burst(
@@ -333,6 +349,7 @@ function feedback() {
       $('score').textContent = p.score
     } else {
       if (hunter === p) {
+        biteColor = '#bbff49'
         biteText = 'Ate ' + snake.name + '  +' + gain
         biteUntil = world.time + 1.75
         sound('power')
@@ -347,15 +364,17 @@ function feedback() {
     }
   }
   world.events.length = 0
-  let html = world.time < biteUntil ? '<div style="color:#bbff49">' + biteText + '</div>' : ''
+  let html = world.time < biteUntil ? '<div style="color:' + biteColor + '">' + biteText + '</div>' : ''
   for (const [key, [name, i]] of Object.entries(powers)) {
     if (!p.effects[key]) continue
     let label = name
+    if (key === 'ghost' && p.boost) label = 'Ghost Drain'
     if (key === 'double') label = 'Growth ' + p.growthMultiplier + '×'
     if (key === 'magnet' && p.magnetMultiplier > 1) label += ' ' + p.magnetMultiplier + '×'
     html +=
       '<div style="color:' + palette[i][1] + '">' + label + ' · ' + Math.ceil(p.effects[key]) + 's</div>'
   }
+  if (p.effects.ghost && !p.boost) html += '<span class="drainHint">Boost to steal</span>'
   if (html !== lastEffects) $('effects').innerHTML = lastEffects = html
 }
 

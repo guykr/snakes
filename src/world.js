@@ -77,6 +77,7 @@ export class Snake {
     this.nextDash = 0
     this.boost = false
     this.dead = false
+    this.drained = new Set()
     this.effects = { magnet: 0, double: 0, ghost: 0 }
     this.growthMultiplier = 1
     this.magnetMultiplier = 0
@@ -107,6 +108,16 @@ export class Snake {
     this.maxY = maxY + SPACE
   }
 
+  get score() {
+    return this.points
+  }
+
+  set score(value) {
+    this.points = value
+    // Losing points cannot take away an earned heart or a personal best.
+    this.peak = Math.max(this.peak ?? 0, value)
+  }
+
   get length() {
     return 185 + this.score * 5
   }
@@ -135,6 +146,7 @@ export class Snake {
       const left = this.effects[k] - dt
       this.effects[k] = left > 1e-9 ? left : 0
     }
+    if (!this.effects.ghost && this.drained.size) this.drained.clear()
     if (!this.effects.double) this.growthMultiplier = 1
     if (!this.effects.magnet) this.magnetMultiplier = 0
     this.pace += (this.targetPace - this.pace) * (1 - Math.exp(-3 * dt))
@@ -157,6 +169,18 @@ export class Snake {
     const extra = this.path.length - Math.floor(this.length / SPACE) - 1
     if (extra > 0) this.path.splice(0, extra)
     this.updateBounds()
+  }
+
+  canDrain(other) {
+    return (
+      this.effects.ghost > 0 &&
+      !this.dead &&
+      this !== other &&
+      !other.dead &&
+      !other.effects.ghost &&
+      other.score > 0 &&
+      !this.drained.has(other)
+    )
   }
 
   canEat(other) {
@@ -211,7 +235,7 @@ export class World {
   }
 
   get hasContinue() {
-    return !this.continueUsed && this.player.score >= BONUS_SCORE
+    return !this.continueUsed && this.player.peak >= BONUS_SCORE
   }
 
   revive() {
@@ -234,6 +258,7 @@ export class World {
     }
     next.name = old.name
     next.style = old.style
+    next.peak = old.peak
     next.effects.ghost = REVIVE_SECONDS
     const a = next.angle
     next.path = old.path.map((_, i) => {
@@ -350,6 +375,10 @@ export class World {
         maneuver = true
       }
     }
+    if (this.time >= 3 && s.canDrain(p) && distance < 320 * s.pace) {
+      target = heading(s, p)
+      maneuver = true
+    }
     let safest = -Infinity
     const look = Math.max(86, s.speed * 0.38, s.radius * 2.5)
     for (const delta of [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
@@ -398,6 +427,24 @@ export class World {
     }
     // Apply all pickups collected together before scoring this step's food.
     s.score += nutrition * s.growthMultiplier
+  }
+
+  drain(hunter) {
+    for (const target of this.snakes) {
+      if (!hunter.canDrain(target) || !hunter.hits(target)) continue
+      hunter.drained.add(target)
+      const stolen = Math.min(50, Math.ceil(target.score / 5))
+      const gain = stolen * hunter.growthMultiplier
+      target.score -= stolen
+      hunter.score += gain
+      // Trim the tail immediately, even on ticks without a new trail sample.
+      const extra = target.path.length - Math.floor(target.length / SPACE) - 1
+      if (extra > 0) {
+        target.path.splice(0, extra)
+        target.updateBounds()
+      }
+      this.events.push({ type: 'drain', hunter, snake: target, gain, stolen, x: hunter.x, y: hunter.y })
+    }
   }
 
   kill(s, reason, hunter) {
@@ -473,6 +520,10 @@ export class World {
       }
     }
     for (const [snake, reason] of crashes) if (!snake.dead) this.kill(snake, reason)
+    // Drain only survivors, after normal collisions have resolved at pre-hit sizes.
+    for (const hunter of this.snakes) {
+      if (!hunter.dead && hunter.effects.ghost && hunter.boost) this.drain(hunter)
+    }
     for (let i = this.snakes.length - 1; i >= 0; i--) {
       const s = this.snakes[i]
       if (s.dead) this.snakes.splice(i, 1)

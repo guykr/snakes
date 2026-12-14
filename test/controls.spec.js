@@ -160,3 +160,26 @@ test('earn a heart, continue once in the same arena, then start fresh', async ({
   await expect(page.locator('#bonus')).toBeVisible()
   await expect(page.locator('#meter')).toHaveJSProperty('max', 100)
 })
+
+test('Ghost highlights targets and Space drains them without killing them', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round,
+      p = w.player
+    p.angle = p.target = 0
+    p.score = 10
+    const rival = new p.constructor(p.x + 180, p.y + 100, Math.PI / 2, 3, 100)
+    rival.think = 4
+    rival.name = 'Nova'
+    w.snakes = [p, rival]
+    w.food = new w.food.constructor([{ x: p.x, y: p.y, power: 'ghost', expires: 60 }])
+  })
+  await expect(page.locator('#effects')).toContainText('Boost to steal')
+  await page.keyboard.down('Space')
+  await expect(page.locator('#effects')).toContainText('Drained Nova +20')
+  await expect(page.locator('#score')).toHaveText('30')
+  await expect(page.locator('#leaderScore')).toHaveText('80')
+  await page.keyboard.up('Space')
+  expect(await page.evaluate(() => window.round.snakes.length)).toBe(2)
+})

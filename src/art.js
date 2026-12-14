@@ -1,5 +1,6 @@
 import { taper } from './world.js'
 // The same candy-colored sprites are used in the picker and on the field.
+export const drainColor = '#e5a5ff'
 export const edibleColor = '#bcff48'
 export const palette = [
   ['Aqua', '#adffff', '#19f6ff', '#02bde9', '#0567c8'],
@@ -170,7 +171,7 @@ function tongue(c, t) {
   c.stroke()
 }
 
-function face(c, s, t, r, angle, outline) {
+function face(c, s, t, r, angle, outline, rim) {
   c.save()
   c.translate(s.x, s.y)
   const mode = s.style ?? 0
@@ -193,7 +194,7 @@ function face(c, s, t, r, angle, outline) {
   ])
     fill.addColorStop(a, color)
   if (outline) {
-    c.strokeStyle = edibleColor
+    c.strokeStyle = rim
     c.lineWidth = 0.11 + outline * 2
     c.stroke(head)
   }
@@ -253,7 +254,7 @@ function ribbon(c, points, width, offset, dy, paint) {
   c.fill()
 }
 
-export function snakeArt(c, s, t, outline = 0, zoom = 1) {
+export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor) {
   const { x, y, path, color: i, radius: r } = s
   const [, light, bright, base, dark] = palette[i]
   const points = []
@@ -278,16 +279,22 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1) {
   }
   c.save()
   const ghost = s.effects?.ghost > 0
-  if (ghost) c.globalAlpha = 0.48
+  if (ghost) {
+    c.globalAlpha = s.boost ? 0.78 : 0.48
+    if (s.boost) {
+      rim = '#f7e1ff'
+      outline = Math.min(0.42, (2.8 + 0.6 * Math.sin(t * 16)) / (r * zoom))
+    }
+  }
   if (s.boost || s.effects?.magnet) {
     const glowStep = Math.max(3, Math.floor(r / (8 * stride)))
     for (let j = 0; j < points.length; j += glowStep) {
       const p = points[j]
-      stamp(c, glows[i], p.x, p.y, p.radius * 2.05)
+      stamp(c, glows[ghost ? 3 : i], p.x, p.y, p.radius * (ghost ? 2.7 : 2.05))
     }
   }
   ribbon(c, points, 1.08, 0, 0.2 * r, '#03072380')
-  if (outline) ribbon(c, points, 1 + outline, 0, 0, edibleColor)
+  if (outline) ribbon(c, points, 1 + outline, 0, 0, rim)
   ribbon(c, points, 1, 0, 0, '#06112f')
   ribbon(c, points, 0.94, 0, 0, dark)
   ribbon(c, points, 0.865, -0.055, 0, base)
@@ -314,6 +321,6 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1) {
     oval(c, p.x - p.nx * 0.3, p.y - p.ny * 0.3, p.radius * 0.115, p.radius * 0.097, a, light)
     next += r * 1.35
   }
-  face(c, s, t, r, headAngle, outline)
+  face(c, s, t, r, headAngle, outline, rim)
   c.restore()
 }

@@ -1,5 +1,5 @@
 import { paintSky } from './sky.js'
-import { edibleColor, snakeArt, pellet, powerIcon, palette } from './art.js'
+import { drainColor, edibleColor, snakeArt, pellet, powerIcon, palette } from './art.js'
 import { SIZE, cameraScale } from './world.js'
 
 const tau = Math.PI * 2
@@ -39,27 +39,31 @@ function sparkle(c, x, y, r) {
   c.fill()
 }
 
-function mealBadge(c, name, compact) {
-  const width = compact ? 0 : Math.ceil(c.measureText(name).width) + 12
-  const left = -(width + 38) / 2
+function targetBadge(c, rival, compact, drain, champion) {
+  const accent = drain ? drainColor : edibleColor
+  const labelWidth = drain ? 56 : 38
+  const nameWidth = compact ? 0 : Math.ceil(c.measureText(rival.name).width) + 12
+  const width = labelWidth + nameWidth
+  const left = -width / 2
   c.beginPath()
-  c.roundRect(left, -10, width + 38, 20, 9)
+  c.roundRect(left, -10, width, 20, 9)
   c.fillStyle = '#081834'
   c.fill()
-  c.strokeStyle = edibleColor
+  c.strokeStyle = accent
   c.lineWidth = 1.5
   c.stroke()
   if (!compact) {
     c.fillStyle = 'white'
-    c.fillText(name, 19, 5)
+    c.fillText(rival.name, labelWidth / 2, 5)
   }
   c.beginPath()
-  c.roundRect(left, -10, 38, 20, compact ? 9 : [9, 4, 4, 9])
-  c.fillStyle = edibleColor
+  c.roundRect(left, -10, labelWidth, 20, compact ? 9 : [9, 4, 4, 9])
+  c.fillStyle = accent
   c.fill()
   c.font = '700 13px "Fredoka Variable", sans-serif'
-  c.fillStyle = '#153818'
-  c.fillText('EAT', left + 19, 4.5)
+  c.fillStyle = drain ? '#35134f' : '#153818'
+  c.fillText(drain ? 'DRAIN' : 'EAT', left + labelWidth / 2, 4.5)
+  if (champion) crown(c, left - 14, 0, 20)
 }
 
 function crown(c, x, y, width) {
@@ -104,6 +108,7 @@ export class Renderer {
     this.pixelLimit = 3600000
     this.slowFrames = 0
     this.particles = []
+    this.drains = []
     this.resize()
   }
 
@@ -243,6 +248,63 @@ export class Renderer {
     }
   }
 
+  drain(event) {
+    this.burst(event.x, event.y, 3, 21)
+    this.drains.push({ ...event, age: 0 })
+  }
+
+  drawDrains(player, dt, z) {
+    const c = this.c
+    for (let i = this.drains.length - 1; i >= 0; i--) {
+      const hit = this.drains[i]
+      hit.age += dt
+      if (hit.age > 0.85) {
+        this.drains.splice(i, 1)
+        continue
+      }
+      const { x, y, hunter, snake, gain, stolen, age } = hit
+      c.save()
+      c.translate(x, y)
+      c.scale(1 / z, 1 / z)
+      c.globalAlpha = Math.min(1, (0.85 - age) * 4)
+      if (age < 0.42) {
+        c.save()
+        c.globalAlpha = 1 - age / 0.42
+        c.strokeStyle = drainColor
+        c.lineWidth = 4 - age * 7
+        c.beginPath()
+        c.arc(0, 0, 18 + age * 129, 0, tau)
+        c.stroke()
+        c.restore()
+      }
+      // Wisps spiral from the crossing point into the moving ghost's head.
+      for (let j = 0; j < 10; j++) {
+        const u = (age - j * 0.029) / 0.42
+        if (u <= 0 || u >= 1) continue
+        const a = j * 2.4 + u * 4
+        const r = (24 + 2 * j) * Math.sin(u * Math.PI)
+        c.fillStyle = j % 2 ? '#fff' : drainColor
+        sparkle(
+          c,
+          (hunter.x - x) * z * u + Math.cos(a) * r,
+          (hunter.y - y) * z * u + Math.sin(a) * r,
+          7 - 3 * u,
+        )
+      }
+      if (player === hunter || player === snake) {
+        const text = player === hunter ? '+' + gain : '−' + stolen
+        c.textAlign = 'center'
+        c.font = '700 26px "Fredoka Variable", sans-serif'
+        c.lineWidth = 5
+        c.strokeStyle = '#210832'
+        c.fillStyle = player === hunter ? '#f6daff' : '#ff9aac'
+        c.strokeText(text, 0, -26 - age * 66)
+        c.fillText(text, 0, -26 - age * 66)
+      }
+      c.restore()
+    }
+  }
+
   game(world, dt) {
     const { w, h, c } = this
     const p = world.player,
@@ -287,15 +349,16 @@ export class Renderer {
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
       if (visible(s, 70) || s.path.some((pt) => visible(pt, 70))) {
-        const outline = !p.dead && p.canEat(s) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
-        snakeArt(c, s, t, outline, z)
+        const drain = p.canDrain(s)
+        const outline = !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
+        snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor)
       }
     }
     const leader = world.leader
     // Mark every edible body, but keep text on the closest visible targets.
     const distance = (s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2
     const badges = world.snakes
-      .filter((s) => visible(s, 0) && p.canEat(s))
+      .filter((s) => visible(s, 0) && (p.canEat(s) || p.canDrain(s)))
       .sort((a, b) => distance(a) - distance(b))
       .slice(0, w < 500 ? 3 : 5)
     for (const rival of world.snakes) {
@@ -304,15 +367,16 @@ export class Renderer {
       if (!champion && rival === p) continue
       const edible = !p.dead && p.canEat(rival),
         danger = rival.canEat(p)
-      if (edible && !badges.includes(rival)) continue
+      const drain = p.canDrain(rival)
+      if ((edible || drain) && !champion && !badges.includes(rival)) continue
       const label = (danger ? '! ' : '') + rival.name
       c.save()
       c.translate(rival.x, rival.y - rival.radius * 1.2 - 17 / z)
       c.scale(1 / z, 1 / z)
       c.font = '600 15px "Fredoka Variable", sans-serif'
       c.textAlign = 'center'
-      if (edible) {
-        mealBadge(c, rival.name, rival.radius * z < 8 || w < 500)
+      if (edible || drain) {
+        targetBadge(c, rival, rival.radius * z < 8 || w < 500, drain, champion)
         c.restore()
         continue
       }
@@ -340,6 +404,7 @@ export class Renderer {
       c.fillStyle = palette[b.color][1]
       sparkle(c, b.x, b.y, b.time * 14)
     }
+    this.drawDrains(p, dt, z)
     c.restore()
     this.map(world)
   }
@@ -372,7 +437,8 @@ export class Renderer {
     }
     c.globalAlpha = 1
     for (const s of world.snakes) {
-      c.fillStyle = s === p ? '#fff' : p.canEat(s) ? edibleColor : palette[s.color][2]
+      c.fillStyle =
+        s === p ? '#fff' : p.canDrain(s) ? drainColor : p.canEat(s) ? edibleColor : palette[s.color][2]
       c.beginPath()
       c.arc(local(s.x, p.x), local(s.y, p.y), s === p ? 3.8 : 1.8, 0, tau)
       c.fill()
