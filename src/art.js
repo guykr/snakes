@@ -103,7 +103,7 @@ function stamp(c, img, x, y, r, pixelScale = 1) {
 
 export function pellet(c, f, t, pixelScale = 1) {
   const pulse = Math.sin(t * 3 + (f.x + f.y) * 0.014)
-  let size = f.size ? f.size * (1 + 0.035 * pulse) : (f.value > 1 ? 8.5 : 6) * (1 + 0.075 * pulse)
+  let size = f.size ? f.size * (1 + 0.035 * pulse) : (f.value > 2 ? 8.5 : 6) * (1 + 0.075 * pulse)
   if (f.fromHead !== undefined && f.expires - t > DROP_LIFETIME - DEATH_DURATION && !reducedMotion.matches) {
     const age = (t - (f.expires - DROP_LIFETIME)) / DEATH_DURATION - WAVE_DURATION * f.fromHead
     // Pop out as the skin retracts, then settle to the edible radius.

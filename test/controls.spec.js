@@ -348,8 +348,10 @@ test.describe('phone rendering', () => {
       const f = { x: p.x + 600, y: p.y, color: 0, value: 1 }
       w.food.add(f)
       function draw(cameraX) {
+        r.c.resetTransform()
         r.c.clearRect(0, 0, 360, 658)
-        r.drawFood(w.food, cameraX, p.y, 0.1, 0, p)
+        r.c.setTransform(0.1, 0, 0, 0.1, 180 - cameraX * 0.1, 329 - p.y * 0.1)
+        r.drawFood(w.food, cameraX, p.y, 0.1, 0)
         const row = r.c.getImageData(0, 327, 360, 4).data
         let peak = 0, position = -1
         for (let i = 0; i < row.length; i += 4) {

@@ -18,17 +18,6 @@ import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
-const dotColors = palette.map(([, , hex]) => hex.slice(1).match(/../g).map((s) => parseInt(s, 16)))
-
-// Blend tiny pellets over the four neighboring pixels so motion stays
-// smooth even when the camera pans a fraction of a pixel per frame.
-function dot(data, offset, color, weight) {
-  if (data[offset + 3] >= weight) return
-  data[offset] = color[0]
-  data[offset + 1] = color[1]
-  data[offset + 2] = color[2]
-  data[offset + 3] = weight
-}
 
 function hexTile() {
   const tile = document.createElement('canvas')
@@ -134,7 +123,6 @@ export class Renderer {
     this.slowFrames = 0
     this.compact = false
     this.clearEffects()
-    this.tiles = new Map()
     this.resize()
   }
 
@@ -177,7 +165,6 @@ export class Renderer {
     }
     this.w = w
     this.h = h
-    this.tiles.clear()
     const bg = this.c.createRadialGradient(
       w * 0.5,
       h * 0.42,
@@ -247,7 +234,10 @@ export class Renderer {
       c.globalAlpha = 1
     } else this.oldSky = null
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // Fade out the moving grid before its fine lines turn into noise.
+    if (z <= 0.24) return
     c.save()
+    c.globalAlpha = Math.min(1, (z - 0.24) / 0.16)
     const s = z * 0.59
     c.translate(-x, -y)
     c.scale(s, s)
@@ -378,137 +368,24 @@ export class Renderer {
     }
   }
 
-  // When a pellet is roughly a pixel wide, batch the field in one bitmap.
-  // Moving food no longer forces dozens of tile textures to be repainted.
-  drawDots(food, x, y, z, t, rx, ry) {
-    const { c, canvas, dpr } = this
-    // Upscale slightly to give single-pixel food a soft halo. Limit the
-    // upload size on large screens, independent of the main canvas DPR.
-    const density = Math.min(0.75, Math.sqrt(360000 / (this.w * this.h)))
-    const width = Math.ceil(this.w * density)
-    const height = Math.ceil(this.h * density)
-    if (!this.dotsCanvas || this.dotsCanvas.width !== width || this.dotsCanvas.height !== height) {
-      this.dotsCanvas = document.createElement('canvas')
-      this.dotsCanvas.width = width
-      this.dotsCanvas.height = height
-      this.pixels = c.createImageData(width, height)
-    }
-    const data = this.pixels.data
-    data.fill(0)
-    const sx = (z * width) / this.w
-    const sy = (z * height) / this.h
-    const right = Math.min(SIZE, x + rx)
-    const bottom = Math.min(SIZE, y + ry)
-    const large = []
-    for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
-      for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
-        for (const f of food.tile(i, j)) {
-          if (f.power || f.size) {
-            if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) large.push(f)
-            continue
-          }
-          const px = (f.x - x) * sx + width / 2 - 0.5
-          const py = (f.y - y) * sy + height / 2 - 0.5
-          if (px < 0 || py < 0 || px >= width - 1 || py >= height - 1) continue
-          const ix = Math.floor(px)
-          const iy = Math.floor(py)
-          const u = px - ix
-          const v = py - iy
-          const offset = (ix + iy * width) * 4
-          const color = dotColors[f.color]
-          dot(data, offset, color, 320 * (1 - u) * (1 - v))
-          dot(data, offset + 4, color, 320 * u * (1 - v))
-          dot(data, offset + 4 * width, color, 320 * (1 - u) * v)
-          dot(data, offset + 4 * width + 4, color, 320 * u * v)
-        }
-      }
-    }
-    this.dotsCanvas.getContext('2d').putImageData(this.pixels, 0, 0)
-    c.save()
-    c.resetTransform()
-    c.drawImage(this.dotsCanvas, 0, 0, canvas.width, canvas.height)
-    c.restore()
-    for (const f of large) {
-      if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
-      else pellet(c, f, t, z * dpr)
-    }
-  }
-
-  drawFood(food, x, y, z, t, player) {
+  drawFood(food, x, y, z, t) {
     const { w, h, c, dpr } = this
     const margin = Math.max(64, food.maxDropSize * 4.2)
     const rx = w / (2 * z) + margin,
       ry = h / (2 * z) + margin
-    if (this.compact && z * dpr < 0.14) {
-      this.tiles.clear()
-      this.drawDots(food, x, y, z, t, rx, ry)
-      return
-    }
-    if (z > (this.compact ? 0.38 : 0.24)) {
-      this.tiles.clear()
-      for (const f of food.near({ x, y }, rx, ry)) {
-        if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
-        else pellet(c, f, t)
-      }
-      return
-    }
-
-    // At distant zoom most food is only a pixel or two across. Cache the
-    // food and the subpixel pulse of its glow at a stable resolution.
-    const scale = z * dpr > 0.31 ? 0.5 : z * dpr > 0.15 ? 0.25 : 0.125
-    const pad = 64
-    const side = TILE + 2 * pad
-    // A Magnet can dirty many tiles every tick. Batch distant changes on
-    // slow devices, but always redraw within pickup range of the player.
-    const live = side / 2 + player.pickupRadius + player.speed * 0.1
-    const next = new Map()
     const right = Math.min(x + rx, SIZE),
       bottom = Math.min(y + ry, SIZE)
+    // The sparse deep fields need only a few sprites per tile. Reuse the
+    // grid's item lists and draw directly without uploading extra canvases.
     for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
       for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
-        const items = food.tile(i, j)
-        if (!items.length) continue
-        const left = i * TILE - pad,
-          top = j * TILE - pad
-        const key = j * 1000 + i
-        let tile = this.tiles.get(key)
-        if (!tile || tile.scale !== scale) {
-          const canvas = document.createElement('canvas')
-          canvas.width = canvas.height = side * scale
-          tile = { canvas, scale }
+        for (const f of food.tile(i, j)) {
+          if (Math.abs(f.x - x) > rx || Math.abs(f.y - y) > ry) continue
+          if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
+          else pellet(c, f, t, z * dpr)
         }
-        // Large balls and their halos can span several tiles. Draw them
-        // directly so they stay round and respond immediately to Magnet.
-        if (tile.source !== items) {
-          tile.source = items
-          tile.balls = items.filter((f) => f.size)
-        }
-        const nearby =
-          Math.abs(left + side / 2 - player.x) < live && Math.abs(top + side / 2 - player.y) < live
-        const refresh = !this.compact || nearby || tile.food !== food || t - tile.time >= 0.1
-        if (tile.items !== items && refresh) {
-          const ctx = tile.canvas.getContext('2d')
-          ctx.setTransform(scale, 0, 0, scale, -left * scale, -top * scale)
-          ctx.clearRect(left, top, side, side)
-          tile.items = items
-          tile.food = food
-          tile.time = t
-          for (const f of items) {
-            if (f.size) continue
-            if (f.power) powerIcon(ctx, f.power, f.x, f.y, 16, 0)
-            else pellet(ctx, f, 0, scale)
-          }
-        }
-        next.set(key, tile)
-        c.drawImage(tile.canvas, left, top, side, side)
       }
     }
-    for (const tile of next.values()) {
-      for (const f of tile.balls) {
-        if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) pellet(c, f, t, z * dpr)
-      }
-    }
-    this.tiles = next
   }
 
   drawDive(world, dive, z, view) {
@@ -618,7 +495,7 @@ export class Renderer {
     // The simulation freezes on player death. Keep the food reveal and
     // the dissolving skin in sync until the results screen appears.
     const dying = p.dead && this.deaths.find((effect) => effect.snake === p)
-    this.drawFood(world.food, x, y, z, t + (dying ? dying.age + dt : 0), p)
+    this.drawFood(world.food, x, y, z, t + (dying ? dying.age + dt : 0))
     for (let i = this.deaths.length - 1; i >= 0; i--) {
       const effect = this.deaths[i]
       const s = effect.snake
