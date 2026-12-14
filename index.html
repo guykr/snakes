@@ -65,6 +65,10 @@
         <svg><use href="#trophy" /></svg>Best <b id="best">0</b>
       </div>
       <div class="stat" id="current" hidden>Score <b id="score">0</b></div>
+      <div id="leader" class="stat" hidden aria-label="Biggest snake">
+        <svg viewBox="0 0 24 24"><path d="M1 5L7 10L12 2L17 10L23 5L20 18H4ZM4 20H20V22H4Z" /></svg>
+        <span>Biggest</span><b id="leaderName"></b><strong id="leaderScore"></strong>
+      </div>
       <div class="tools">
         <button id="help" class="round" aria-label="How to play">?</button>
         <button id="sound" class="round" aria-label="Mute">
@@ -78,13 +82,14 @@
     <main id="menu">
       <h1><img src="/title.svg" alt="Snake Rush" /></h1>
       <div class="chooser">
-        <button class="round" id="prev" aria-label="Previous color">
+        <button class="round" id="prev" aria-label="Previous head">
           <svg><use href="#arrow" /></svg>
         </button>
-        <button class="round" id="next" aria-label="Next color">
+        <button class="round" id="next" aria-label="Next head">
           <svg><use href="#arrow" /></svg>
         </button>
       </div>
+      <span id="style" aria-live="polite">Viper</span>
       <div id="colors" role="group" aria-label="Choose snake color"></div>
       <button id="start" class="primary">
         <svg><use href="#play" /></svg>PLAY
@@ -107,7 +112,11 @@
     <div id="stick" hidden><div></div></div>
     <dialog id="guide">
       <h2>How to play</h2>
-      <p>Eat glowing pellets to grow. Dodge the border and other snakes. You can cross your own tail.</p>
+      <p>
+        Eat pellets to grow. Avoid the border and rivals. Your tail is safe. At <b>3×</b> a rival’s
+        length, bite anywhere on their body to eat them. Green + means you can eat them. Red ! means they
+        can eat you. The crown marks the leader.
+      </p>
       <p class="desktop">
         Steer with the arrow keys, WASD or your mouse. Hold two arrows to move diagonally. Hold Space or
         a mouse button to boost.

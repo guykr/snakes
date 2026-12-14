@@ -20,8 +20,15 @@ palette.forEach(([name, light, bright, base, dark], i) => {
   b.onclick = () => select(i)
   $('colors').append(b)
 })
-$('next').onclick = () => select(color + 1)
-$('prev').onclick = () => select(color - 1)
+const styles = ['Viper', 'Classic', 'Visor']
+let style = 0
+function chooseHead(i) {
+  style = (i + styles.length) % styles.length
+  $('style').textContent = styles[style]
+  save('style', style)
+}
+$('next').onclick = () => chooseHead(style + 1)
+$('prev').onclick = () => chooseHead(style - 1)
 
 const save = (key, value) => {
   try {
@@ -42,6 +49,9 @@ let state = 'menu',
   previous = 0,
   accumulator = 0,
   deathTime = 0
+let lastLeader,
+  biteText,
+  biteUntil = 0
 let lastEffects = ''
 const keys = new Set(),
   fingers = new Map()
@@ -68,6 +78,7 @@ $('sound').onclick = () => {
 audioIcon()
 $('best').textContent = best
 select(Number(read('color')) || 0)
+chooseHead(Number(read('style')) || 0)
 
 for (const [key, [name, i]] of Object.entries(powers)) {
   const item = document.createElement('div')
@@ -102,6 +113,7 @@ function show(mode) {
   $('help').hidden = !menu
   $('pause').hidden = menu
   $('current').hidden = menu
+  $('leader').hidden = menu
   $('effects').hidden = menu
   $('field').style.cursor = menu ? 'default' : 'crosshair'
   $('finish').close()
@@ -114,6 +126,8 @@ function start() {
   sound('start')
   save('color', color)
   world = new World(color)
+  world.player.style = style
+  biteUntil = 0
   renderer.zoom = null
   renderer.particles = []
   renderer.head = null
@@ -157,8 +171,8 @@ const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', '
 window.addEventListener('keydown', (e) => {
   if ($('guide').open || $('finish').open) return
   if (state === 'menu') {
-    if (e.code === 'ArrowLeft') select(color - 1)
-    if (e.code === 'ArrowRight') select(color + 1)
+    if (e.code === 'ArrowLeft') chooseHead(style - 1)
+    if (e.code === 'ArrowRight') chooseHead(style + 1)
     if (
       (e.code === 'Enter' || e.code === 'Space') &&
       document.activeElement === document.body &&
@@ -251,7 +265,18 @@ function controls(p) {
 
 function feedback() {
   const p = world.player
-  for (const { type, food, snake } of world.events) {
+  const leader = world.leader
+  if (leader !== lastLeader) {
+    $('leader').hidden = !leader
+    if (leader) {
+      $('leaderName').textContent = leader.name
+      $('leaderName').style.color = palette[leader.color][1]
+    }
+    lastLeader = leader
+  }
+  if (leader && $('leaderScore').textContent !== String(leader.score))
+    $('leaderScore').textContent = leader.score
+  for (const { type, food, snake, hunter, gain } of world.events) {
     if (type === 'eat') {
       sound(food.power ? 'power' : 'eat')
       renderer.burst(
@@ -262,6 +287,12 @@ function feedback() {
       )
       $('score').textContent = p.score
     } else {
+      if (hunter === p) {
+        biteText = 'Ate ' + snake.name + '  +' + gain
+        biteUntil = world.time + 1.75
+        sound('power')
+        $('score').textContent = p.score
+      }
       renderer.burst(snake.x, snake.y, snake.color, 30)
       if (snake === p) {
         sound('death')
@@ -271,7 +302,7 @@ function feedback() {
     }
   }
   world.events.length = 0
-  let html = ''
+  let html = world.time < biteUntil ? '<div style="color:#bbff49">' + biteText + '</div>' : ''
   for (const [key, [name, i]] of Object.entries(powers)) {
     if (p.effects[key] > 0)
       html +=
@@ -284,7 +315,7 @@ function frame(now) {
   const dt = Math.min(0.08, (now - previous) / 1000)
   previous = now
   if (state === 'playing' || state === 'menu') renderer.adjustQuality(dt)
-  if (state === 'menu') renderer.menu(now / 1000, color)
+  if (state === 'menu') renderer.menu(now / 1000, color, style)
   else if (state === 'playing') {
     controls(world.player)
     accumulator += dt

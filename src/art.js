@@ -1,3 +1,4 @@
+import { taper } from './world.js'
 // The same candy-colored sprites are used in the picker and on the field.
 export const palette = [
   ['Aqua', '#adffff', '#19f6ff', '#02bde9', '#0567c8'],
@@ -47,126 +48,6 @@ function shine(c, x, y, r, stops) {
   return g
 }
 
-function paintPath(c, path, color, stroke, width = 0.026) {
-  const shape = new Path2D(path)
-  c.fillStyle = color
-  c.fill(shape)
-  if (stroke) {
-    c.strokeStyle = stroke
-    c.lineWidth = width
-    c.stroke(shape)
-  }
-}
-
-function gradient(c, colors) {
-  const g = c.createLinearGradient(0, -1, 0, 1)
-  colors.forEach((color, j) => g.addColorStop(j / (colors.length - 1), color))
-  return g
-}
-
-// Scutes are drawn in local coordinates, with the nose pointing right.
-// Transparent edges allow adjacent plates to overlap around bends.
-function scute(c, [, light, bright, base, dark], pattern) {
-  disc(c, 0, 0, 1, '#020927')
-  disc(c, 0, 0, 0.966, gradient(c, [bright, dark, base, bright, base, dark, bright]))
-  disc(c, 0, 0, 0.88, gradient(c, [dark, base, bright, base, base, dark, dark]))
-  const inlay = pattern === 0 ? light : bright
-  for (const d of [-1, 1]) {
-    c.save()
-    c.scale(1, d)
-    paintPath(
-      c,
-      'M-.9 0 Q-.67 .46 -.27 .79 Q.1 .9 .47 .65 V0Z',
-      gradient(c, [dark, base, bright, base, dark]),
-      dark,
-      0.02,
-    )
-    paintPath(c, 'M-.68 .13 Q-.32 .74 .03 .69 L.39 .44 L.21 .1Z', dark + '99')
-    paintPath(c, 'M-.43 .5 L-.08 .75 Q.18 .75 .36 .56 Q.06 .66 -.43 .5', inlay)
-    oval(c, -0.1, 0.855, 0.13, 0.038, 0.03, light)
-    c.restore()
-  }
-  paintPath(
-    c,
-    'M-.93 0 Q-.38 -.51 .1 -.48 L.55 0 L.1 .48 Q-.38 .51 -.93 0',
-    gradient(c, [dark, bright, inlay, base, dark]),
-    dark,
-    0.042,
-  )
-  paintPath(c, 'M-.8 0 Q-.3 -.38 .06 -.41 L.29 -.22 L-.31 -.14Z', '#ffffff65')
-  paintPath(c, 'M-.9 0 L-.12 .14 L.22 0 L-.13 .32Z', base + '9c')
-  if (pattern === 0) paintPath(c, 'M-.61 0 L-.12 -.15 L.16 0 L-.12 .15Z', '#fff')
-  oval(c, -0.16, -0.62, 0.15, 0.049, -0.1, '#ffffffba')
-}
-
-function dragon(c, [, light, bright, base, dark]) {
-  c.scale(0.56, 0.56)
-  // Swept cheek fins and a pair of ivory horns.
-  for (const d of [-1, 1]) {
-    c.save()
-    c.scale(1, d)
-    paintPath(
-      c,
-      'M-.1 .45 Q-.52 .98 -1.46 1.04 L-1.16 .63 L-1.55 .54 L-.77 .03Z',
-      gradient(c, [bright, dark, base, bright, dark]),
-      '#030f32',
-      0.06,
-    )
-    paintPath(c, 'M-.3 .57 Q-.7 .81 -1.34 .96 L-1 .55Z', light)
-    paintPath(c, 'M-.29 .22 Q-.89 .23 -1.56 .77 Q-1.13 -.13 -.5 -.15Z', dark, '#08173e', 0.04)
-    paintPath(c, 'M-.48 .18 Q-1 .21 -1.48 .69 Q-.97 .08 -.48 .18', bright)
-    c.restore()
-  }
-  c.scale(1.12, 0.945)
-  disc(c, 0, 0, 1, '#061333')
-  disc(
-    c,
-    0,
-    0,
-    0.956,
-    shine(c, -0.36, -0.46, 0.99, [
-      [0, light],
-      [0.33, bright],
-      [0.74, base],
-      [0.96, dark],
-      [1, bright],
-    ]),
-  )
-  for (const d of [-1, 1]) {
-    c.save()
-    c.scale(1, d)
-    paintPath(
-      c,
-      'M-.52 .32 Q-.99 .48 -1.2 1.17 Q-.83 .8 -.35 .77 Q-.16 .62 -.52 .32',
-      '#ffe199',
-      '#10204a',
-      0.05,
-    )
-    paintPath(c, 'M-.46 .44 Q-.89 .56 -1.12 1.05 Q-.84 .7 -.47 .68Z', '#ffffee')
-    paintPath(c, 'M-.63 .26 Q-.21 .11 .16 .23 L-.28 .78 Q-.7 .58 -.63 .26', dark)
-    c.restore()
-  }
-  paintPath(c, 'M-.84 0 L-.47 -.27 L.03 0 L-.47 .27Z', dark)
-  paintPath(c, 'M-.79 0 L-.48 -.19 L-.11 0 L-.48 .19Z', light)
-  paintPath(c, 'M-.79 0 L-.11 0 L-.48 .19Z', bright)
-  oval(c, 0.65, 0, 0.31, 0.44, 0, light + '8f')
-  oval(c, 0.79, -0.16, 0.08, 0.044, 0.46, '#fff9')
-}
-const plates = palette.map((p) => [0, 1].map((pattern) => sprite(128, (c) => scute(c, p, pattern))))
-const heads = palette.map((p) => sprite(320, (c) => dragon(c, p)))
-const shade = sprite(96, (c) =>
-  disc(
-    c,
-    0,
-    0,
-    1,
-    shine(c, 0, 0, 1, [
-      [0, '#010521cb'],
-      [0.73, '#000621a0'],
-      [1, '#00062200'],
-    ]),
-  ),
-)
 const glows = palette.map(([, , color]) =>
   sprite(96, (c) =>
     disc(
@@ -203,26 +84,6 @@ const balls = palette.map((p, i) =>
     disc(c, -0.25, -0.4, 0.22, '#fff9')
   }),
 )
-const eye = sprite(128, (c) => {
-  disc(c, 0, 0, 1, '#041638')
-  disc(
-    c,
-    0,
-    0,
-    0.89,
-    shine(c, -0.2, -0.25, 0.9, [
-      [0, '#fff'],
-      [0.68, '#fff'],
-      [1, '#c2e9ff'],
-    ]),
-  )
-  disc(c, 0.19, 0, 0.66, '#0c3563')
-  disc(c, 0.2, 0, 0.57, '#197cb3')
-  disc(c, 0.24, 0, 0.49, '#070829')
-  disc(c, 0.08, -0.23, 0.17, 'white')
-  disc(c, 0.44, 0.14, 0.079, '#c5fdff')
-})
-
 function stamp(c, img, x, y, r, pixelScale = 1) {
   const diameter = r * 2 * pixelScale
   while (img.small && img.small.width >= diameter * 0.86) img = img.small
@@ -230,7 +91,7 @@ function stamp(c, img, x, y, r, pixelScale = 1) {
 }
 
 export function pellet(c, f, t) {
-  const size = (f.size || (f.value === 3 ? 8.5 : 5.4)) * (1 + 0.075 * Math.sin(t * 3 + f.x))
+  const size = (f.size || (f.value > 1 ? 8.5 : 5.4)) * (1 + 0.075 * Math.sin(t * 3 + f.x))
   stamp(c, balls[f.color], f.x, f.y, size / 0.31)
 }
 
@@ -293,80 +154,156 @@ export function powerIcon(c, type, x, y, r, t) {
   c.restore()
 }
 
-function face(c, x, y, r, angle, i, t, hero, pixelScale) {
+function tongue(c, t) {
+  const f = 0.05 * Math.sin(t * 18)
+  const reach = 1.78 + 0.14 * Math.sin(t * 12)
+  c.strokeStyle = '#ff395d'
+  c.lineCap = c.lineJoin = 'round'
+  c.lineWidth = 0.09
+  c.beginPath()
+  c.moveTo(1.03, 0)
+  c.quadraticCurveTo(1.47, f, reach, 0)
+  c.lineTo(reach + 0.23, -0.14 + f)
+  c.moveTo(reach, 0)
+  c.lineTo(reach + 0.23, 0.14 + f)
+  c.stroke()
+}
+
+function face(c, s, t, r, angle) {
   c.save()
-  c.translate(x, y)
+  c.translate(s.x, s.y)
+  const mode = s.style ?? 0
   c.rotate(angle)
   c.scale(r, r)
-  if (hero || Math.sin(4 * t + i) > 0.3) {
-    c.lineWidth = 0.105
-    c.strokeStyle = '#ff3b65'
-    c.lineJoin = c.lineCap = 'round'
-    const flick = 0.06 * Math.sin(t * 10)
-    c.beginPath()
-    c.moveTo(0.84, 0)
-    c.quadraticCurveTo(1.12, flick * 2, 1.32, flick)
-    c.lineTo(1.51, flick - 0.12)
-    c.moveTo(1.32, flick)
-    c.lineTo(1.51, flick + 0.12)
-    c.stroke()
+  const [, light, bright, base, dark] = palette[s.color]
+  if (mode !== 2 && Math.cos(4 * t + s.color) > -0.65) tongue(c, t)
+  const head = new Path2D(
+    mode === 0
+      ? 'M-.84 -.90 C-.55 -.92 -.56 -1.21 -.02 -1.14 Q.53 -1.08 1.24 -.52 C1.59 -.26 1.59 .26 1.24 .52 Q.53 1.08 -.02 1.14 C-.56 1.21 -.55 .92 -.84 .90'
+      : 'M-1 -.89 Q.02 -1.27 .71 -.86 C1.59 -.43 1.59 .43 .71 .86 Q.02 1.27 -1 .89',
+  )
+  const fill = c.createLinearGradient(0, -1.1, 0, 1.1)
+  for (const [a, color] of [
+    [0, base],
+    [0.2, bright],
+    [0.42, bright],
+    [0.84, base],
+    [1, dark],
+  ])
+    fill.addColorStop(a, color)
+  c.strokeStyle = '#05132e'
+  c.lineWidth = 0.11
+  c.stroke(head)
+  // Soften the transition from the head into the neck.
+  head.quadraticCurveTo(-0.48, 0, mode === 0 ? -0.84 : -1, mode === 0 ? -0.9 : -0.89)
+  c.fillStyle = fill
+  c.fill(head)
+  if (mode === 2) {
+    const visor = new Path2D(
+      'M.02 -1.01 C1.68 -1.14 1.68 1.14 .02 1.01 Q-.38 1 -.31 .59 Q-.12 0 -.31 -.59 Q-.38 -1 .02 -1.01',
+    )
+    c.fillStyle = '#09132d'
+    c.fill(visor)
+    oval(c, 0.29, -0.64, 0.37, 0.106, 0.22, '#445781')
+    for (const d of [-1, 1]) oval(c, 0.52, d * 0.39, 0.11, 0.225, 0, light)
+  } else {
+    for (const d of [-1, 1]) {
+      c.save()
+      c.scale(1, d)
+      if (mode === 0) {
+        c.fillStyle = dark
+        c.fill(new Path2D('M-.98 .59 Q-.24 .73 .68 .35 L.46 .82 Q.14 1.15 -.98 .59'))
+        oval(c, 0.35, 0.69, 0.352, 0.218, -0.38, '#071531')
+        oval(c, 0.37, 0.676, 0.261, 0.155, -0.38, '#ffe35c')
+        oval(c, 0.42, 0.66, 0.078, 0.151, -0.32, '#081026')
+        disc(c, 0.49, 0.55, 0.049, 'white')
+      } else {
+        oval(c, 0.36, 0.602, 0.292, 0.28, 0, '#071436')
+        disc(c, 0.31, 0.53, 0.089, 'white')
+        disc(c, 0.488, 0.66, 0.04, '#bbfaff')
+      }
+      oval(c, 1.04, 0.189, 0.09, 0.048, -0.37, dark)
+      c.restore()
+    }
+    oval(c, -0.31, -0.52, 0.339, 0.056, 0.07, '#ffffff8c')
   }
-  pixelScale *= r
-  stamp(c, heads[i], 0, 0, 1 / 0.56, pixelScale)
-  const blink = Math.pow(Math.max(0, Math.cos(1.53 * t + i)), 180)
-  for (const d of [-1, 1]) {
-    c.save()
-    c.translate(0.185, d * 0.511)
-    c.scale(1, 1 - 0.92 * blink)
-    stamp(c, eye, 0, 0, 0.437, pixelScale)
-    c.restore()
-    oval(c, 0.78, d * 0.12, 0.066, 0.043, d * 0.35, '#07163baf')
-  }
-
   c.restore()
 }
 
-// Walk backwards along the path and interpolate evenly spaced segments from
-// the head. No segment jumps when a sample enters or leaves the path.
-export function snakeArt(c, s, t, hero = false) {
-  const { x, y, path, color: i, angle, radius: r } = s
-  const m = c.getTransform()
-  const pixelScale = Math.hypot(m.a, m.b)
-  const segments = []
-  let px = x,
-    py = y,
-    offset = r * 1.08
-  for (let n = path.length - 1; n >= 0; n--) {
-    const p = path[n],
-      dx = p.x - px,
-      dy = p.y - py
-    const d = Math.sqrt(dx * dx + dy * dy)
-    while (offset <= d) {
-      segments.push(px + (dx * offset) / d, py + (dy * offset) / d)
-      offset += r * 0.59
+// Build two continuous edges along the trail. The nested paths below
+// shade the full tube and taper its tail without separate body segments.
+function ribbon(c, points, width, offset, dy, paint) {
+  c.beginPath()
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]
+    c.lineTo(p.x + p.nx * (offset + width), p.y + p.ny * (offset + width) + dy)
+  }
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i]
+    c.lineTo(p.x + p.nx * (offset - width), p.y + p.ny * (offset - width) + dy)
+  }
+  c.closePath()
+  c.fillStyle = paint
+  c.fill()
+}
+
+export function snakeArt(c, s, t) {
+  const { x, y, path, color: i, radius: r } = s
+  const [, light, bright, base, dark] = palette[i]
+  const points = []
+  let length = 0,
+    previous = s
+  for (let j = path.length - 1; j >= 0; j--) {
+    const p = path[j]
+    length += Math.hypot(p.x - previous.x, p.y - previous.y)
+    previous = p
+    const near = path[j + 1] ?? s,
+      far = path[j - 1] ?? p
+    const dx = near.x - far.x,
+      dy = near.y - far.y
+    const d = Math.hypot(dx, dy)
+    if (d < 0.001) continue
+    // Round off the last few pixels and slim the last quarter of the tail.
+    const remaining = j / (path.length - 1)
+    const radius = r * taper(remaining)
+    points.push({ x: p.x, y: p.y, nx: (-dy / d) * radius, ny: (dx / d) * radius, radius, length })
+  }
+  c.save()
+  const ghost = s.effects?.ghost > 0
+  if (ghost) c.globalAlpha = 0.48
+  if (s.boost || s.effects?.magnet) {
+    for (let j = 0; j < points.length; j += 3) {
+      const p = points[j]
+      stamp(c, glows[i], p.x, p.y, p.radius * 2.05)
     }
-    offset -= d
-    px = p.x
-    py = p.y
   }
-  const boost = s.boost || s.effects?.magnet > 0
-  if (s.effects?.ghost > 0) c.globalAlpha = 0.54
-  const taper = (j) => Math.min(1, 0.26 + (segments.length - j) * 0.052)
-  for (let j = 0; j < segments.length; j += 4) {
-    const size = r * taper(j)
-    stamp(c, shade, segments[j], segments[j + 1] + 0.15 * size, size * 1.4)
-    stamp(c, glows[i], segments[j], segments[j + 1], size * (boost ? 2.6 : 1.55))
+  ribbon(c, points, 1.08, 0, 0.2 * r, '#03072380')
+  ribbon(c, points, 1, 0, 0, '#06112f')
+  ribbon(c, points, 0.94, 0, 0, dark)
+  ribbon(c, points, 0.865, -0.055, 0, base)
+  ribbon(c, points, 0.675, -0.125, 0, bright)
+  ribbon(c, points, 0.27, -0.38, 0, light + '5a')
+  ribbon(c, points, 0.054, -0.607, 0, '#ffffff8c')
+  ribbon(c, points, 0.04, 0.76, 0, bright + '9c')
+  let next = r * 1.68
+  let headAngle = s.angle
+  for (let k = 1; k < points.length; k++) {
+    const b = points[k],
+      a0 = points[k - 1]
+    if (a0.length < r * 0.82 && b.length >= r * 0.82) {
+      const f = (r * 0.82 - a0.length) / (b.length - a0.length)
+      headAngle = Math.atan2(y - (a0.y + (b.y - a0.y) * f), x - (a0.x + (b.x - a0.x) * f))
+    }
+    if (b.length < next || b.radius < r * 0.47) continue
+    // Place markings at exact distances so they glide between trail samples.
+    const f = (next - a0.length) / (b.length - a0.length)
+    const mix = (key) => a0[key] + (b[key] - a0[key]) * f
+    const p = { x: mix('x'), y: mix('y'), nx: mix('nx'), ny: mix('ny'), radius: mix('radius') }
+    const a = Math.atan2(-p.nx, p.ny)
+    oval(c, p.x + p.nx * 0.12, p.y + p.ny * 0.12, p.radius * 0.27, p.radius * 0.215, a, dark + '7d')
+    oval(c, p.x - p.nx * 0.3, p.y - p.ny * 0.3, p.radius * 0.115, p.radius * 0.097, a, light)
+    next += r * 1.35
   }
-  stamp(c, shade, x, y + r * 0.22, r * 1.65)
-  for (let j = segments.length - 2; j >= 0; j -= 2) {
-    const dx = (segments[j - 2] ?? x) - (segments[j + 2] ?? segments[j])
-    const dy = (segments[j - 1] ?? y) - (segments[j + 3] ?? segments[j + 1])
-    c.save()
-    c.translate(segments[j], segments[j + 1])
-    c.rotate(Math.atan2(dy, dx))
-    stamp(c, plates[i][j % 6 === 0 ? 0 : 1], 0, 0, r * taper(j), pixelScale)
-    c.restore()
-  }
-  face(c, x, y, 1.24 * r, angle, i, t, hero, pixelScale)
-  c.globalAlpha = 1
+  face(c, s, t, r, headAngle)
+  c.restore()
 }

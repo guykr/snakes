@@ -56,8 +56,12 @@ test('border ends play, high score survives reload and a new round resets', asyn
   await page.evaluate(() => (window.round.player.x = 1))
   await expect(page.locator('#reason')).toHaveText('You hit the border')
   const score = await page.locator('#score').textContent()
-  await page.locator('#again').click()
-  await expect(page.locator('#score')).toHaveText('0')
+  // Read during the restart click, before the first tick can award a nearby pellet.
+  const resetScore = await page.locator('#again').evaluate((button) => {
+    button.click()
+    return document.getElementById('score').textContent
+  })
+  expect(resetScore).toBe('0')
   await page.reload()
   await expect(page.locator('#best')).toHaveText(score)
 })
@@ -91,4 +95,26 @@ test.describe('touch', () => {
     await page.locator('#home').tap()
     await expect(page.locator('#start')).toBeVisible()
   })
+})
+
+test('selecting a head persists, and the crown and score follow a successful bite', async ({ page }) => {
+  await page.locator('#next').click()
+  await expect(page.locator('#style')).toHaveText('Classic')
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await expect(page.locator('#leaderName')).toHaveText('Nova')
+  await page.evaluate(() => {
+    const w = window.round,
+      p = w.player
+    p.score = 120
+    const rival = new p.constructor(p.x, p.y + 120, Math.PI / 2, 3)
+    rival.name = 'Pip'
+    w.snakes = [p, rival]
+  })
+  await expect(page.locator('#effects')).toContainText('Ate Pip')
+  await expect(page.locator('#leaderName')).toHaveText('You')
+  expect(await page.evaluate(() => window.round.player.style)).toBe(1)
+  expect(Number(await page.locator('#score').textContent())).toBeGreaterThan(120)
+  await page.reload()
+  await expect(page.locator('#style')).toHaveText('Classic')
 })

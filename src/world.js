@@ -4,12 +4,55 @@ export const STEP = 1 / 120
 export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 const SPACE = 6
 const RIVALS = 32
+const names = [
+  'Nova',
+  'Ziggy',
+  'Flash',
+  'Echo',
+  'Juno',
+  'Pixel',
+  'Ivy',
+  'Kai',
+  'Scout',
+  'Pip',
+  'Mojo',
+  'Luna',
+  'Rio',
+  'Bolt',
+  'Indie',
+  'Fizz',
+  'Jinx',
+  'Dusk',
+  'Storm',
+  'Ace',
+  'Milo',
+  'Ruby',
+  'Tango',
+  'Cosmo',
+  'Suki',
+  'Kip',
+  'Mint',
+  'Ash',
+  'Otto',
+  'Jade',
+  'Jet',
+  'Remy',
+  'Cleo',
+  'Sky',
+  'Dash',
+  'Lux',
+]
+export const BITE_RATIO = 3
 const rand = (a, b) => a + Math.random() * (b - a)
 const pick = (array) => array[Math.floor(Math.random() * array.length)]
 const colors = [0, 1, 2, 3, 4, 5]
 const difference = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 const heading = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
+
+export function taper(fraction) {
+  return Math.min(1, Math.sqrt(fraction * 3.15)) * (0.86 + 0.14 * Math.min(1, fraction * 1.6))
+}
 
 export function cameraScale(snake, w, h) {
   const base = Math.min(w, h) < 600 ? Math.min(w, h) / 510 : Math.min(w, h) / 790
@@ -21,6 +64,7 @@ export function cameraScale(snake, w, h) {
 export class Snake {
   constructor(x, y, angle, color, score = 0) {
     Object.assign(this, { x, y, angle, target: angle, color, score })
+    this.name = 'Rival'
     this.speed = 158
     this.boost = false
     this.dead = false
@@ -59,6 +103,10 @@ export class Snake {
     return 15 + 1.65 * (Math.sqrt(this.score + 9) - 3)
   }
 
+  thicknessAt(index) {
+    return taper(index / (this.path.length - 1))
+  }
+
   move(dt) {
     for (const k in this.effects) this.effects[k] = Math.max(0, this.effects[k] - dt)
     const turn = dt * Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
@@ -80,6 +128,10 @@ export class Snake {
     }
   }
 
+  canEat(other) {
+    return this.length >= other.length * BITE_RATIO && !this.effects.ghost && !other.effects.ghost
+  }
+
   hits(other, point = this, padding = 0) {
     const reach = this.radius + other.radius - 2 + padding
     if (
@@ -91,7 +143,10 @@ export class Snake {
       return false
     const threshold = reach * reach
     if (dist2(point, other) < threshold) return true
-    for (const p of other.path) if (dist2(p, point) < threshold) return true
+    for (let j = 0; j < other.path.length; j++) {
+      const d = dist2(other.path[j], point)
+      if (d < threshold && d < (reach - other.radius * (1 - other.thicknessAt(j))) ** 2) return true
+    }
     return false
   }
 }
@@ -99,6 +154,7 @@ export class Snake {
 export class World {
   constructor(color = 0, populate = true) {
     this.player = new Snake(SIZE / 2, SIZE / 2, -0.22, color)
+    this.player.name = 'You'
     this.snakes = [this.player]
     this.food = new FoodGrid()
     this.events = []
@@ -107,17 +163,23 @@ export class World {
     this.reason = ''
     this.rivalColors = colors.filter((c) => c !== color)
     if (!populate) return
-    for (let i = 0; i < 57600; i++) this.scatter()
-    for (let i = 0; i < 1152; i++) this.scatter(pick(Object.keys(POWERS)))
-    for (let i = 1; i <= 8; i++) {
-      this.food.add({ x: SIZE / 2 + i * 32, y: SIZE / 2 - i * 7, color: i % 6, value: 1 })
+    for (let i = 0; i < 43200; i++) this.scatter()
+    for (let i = 0; i < 864; i++) this.scatter(pick(Object.keys(POWERS)))
+    for (let i = 1; i <= 6; i++) {
+      this.food.add({ x: SIZE / 2 + i * 40, y: SIZE / 2 - i * 9, color: i % 6, value: 1 })
     }
     this.food.add({ x: SIZE / 2 + 297, y: SIZE / 2 - 66, power: pick(Object.keys(POWERS)) })
     this.snakes.push(
-      new Snake(SIZE / 2 - 190, SIZE / 2 - 240, 0.19, this.rivalColors[0], 36),
+      new Snake(SIZE / 2 - 190, SIZE / 2 - 240, 0.19, this.rivalColors[0], 56),
       new Snake(SIZE / 2 + 300, SIZE / 2 + 210, 3.4, this.rivalColors[2], 20),
     )
+    this.snakes[1].name = names[0]
+    this.snakes[2].name = names[1]
     for (let i = 2; i < RIVALS; i++) this.spawn()
+  }
+
+  get leader() {
+    return this.snakes.reduce((best, s) => (!best || s.length > best.length ? s : best), null)
   }
 
   scatter(power, origin) {
@@ -149,6 +211,7 @@ export class World {
       if (dist2(this.player, s) < 750 ** 2 || s.path.some((p) => dist2(this.player, p) < 600 ** 2))
         continue
       if (this.snakes.some((o) => s.hits(o, s, 110) || o.hits(s, o, 100))) continue
+      s.name = names.find((name) => !this.snakes.some((o) => o.name === name))
       this.snakes.push(s)
       return
     }
@@ -169,6 +232,13 @@ export class World {
         target = a
       }
     }
+    for (const other of this.snakes) {
+      const d = dist2(s, other)
+      if (d < 245 ** 2 && s.canEat(other) && d * 0.11 < best) {
+        best = d * 0.11
+        target = heading(s, other)
+      }
+    }
     let safest = -Infinity
     for (const delta of [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
       const a = s.angle + delta
@@ -176,7 +246,8 @@ export class World {
       let score = -Math.abs(difference(a, target)) - 0.24 * Math.abs(delta)
       const edge = Math.min(probe.x, probe.y, SIZE - probe.x, SIZE - probe.y)
       if (edge < 55) score -= 4 + (55 - edge) * 0.1
-      if (!s.effects.ghost && this.snakes.some((o) => s !== o && s.hits(o, probe, 22))) score -= 8
+      if (!s.effects.ghost && this.snakes.some((o) => s !== o && s.hits(o, probe, 22) && !s.canEat(o)))
+        score -= 8
       if (score > safest) {
         safest = score
         s.target = a
@@ -207,14 +278,17 @@ export class World {
     }
   }
 
-  kill(s, reason) {
+  kill(s, reason, hunter) {
     s.dead = true
     if (s === this.player) this.reason = reason
     else this.respawns.push(this.time + rand(2, 4))
+    // A bite awards one third of the trail's usual food directly.
+    const gain = hunter ? Math.ceil(s.path.length / 3) : 0
+    if (hunter) hunter.score += gain
     for (let i = 0; i < s.path.length; i += 3) {
-      this.food.add({ ...s.path[i], value: 3, color: s.color, expires: this.time + 36 })
+      this.food.add({ ...s.path[i], value: hunter ? 2 : 3, color: s.color, expires: this.time + 36 })
     }
-    this.events.push({ type: 'death', snake: s })
+    this.events.push({ type: 'death', snake: s, hunter, gain })
   }
 
   step() {
@@ -227,12 +301,29 @@ export class World {
       }
       s.move(STEP)
     }
-    // Resolve all impacts before removing bodies, including simultaneous head-on hits.
+    // Decide collisions at pre-meal sizes. The largest successful hunter
+    // gets the bite when multiple heads reach the same prey in one step.
+    const crashes = new Map(),
+      bites = new Map()
     for (const s of this.snakes) {
-      if (Math.min(s.x, s.y, SIZE - s.x, SIZE - s.y) <= s.radius) this.kill(s, 'You hit the border')
-      else if (!s.effects.ghost && this.snakes.some((o) => o !== s && s.hits(o)))
-        this.kill(s, 'You ran into a rival')
+      if (Math.min(s.x, s.y, SIZE - s.x, SIZE - s.y) <= s.radius) {
+        crashes.set(s, 'You hit the border')
+        continue
+      }
+      if (s.effects.ghost) continue
+      for (const other of this.snakes) {
+        if (s === other || other.effects.ghost || !s.hits(other)) continue
+        if (s.canEat(other)) {
+          if (!bites.has(other) || s.length > bites.get(other).length) bites.set(other, s)
+        } else crashes.set(s, 'You ran into a rival')
+      }
     }
+    for (const [prey, hunter] of bites) {
+      if (!crashes.has(hunter) && !bites.has(hunter) && crashes.get(prey) !== 'You hit the border') {
+        this.kill(prey, hunter.name + ' ate you', hunter)
+      }
+    }
+    for (const [snake, reason] of crashes) if (!snake.dead) this.kill(snake, reason)
     for (let i = this.snakes.length - 1; i >= 0; i--) {
       const s = this.snakes[i]
       if (s.dead) this.snakes.splice(i, 1)

@@ -23,10 +23,10 @@ test('body contact kills only the colliding head and drops food along the path',
   })
 })
 
-test('head-on collisions kill both snakes simultaneously and larger snakes drop more', () => {
+test('similar-size head-on collisions kill both snakes simultaneously and larger snakes drop more', () => {
   const w = empty(),
     p = w.player
-  const big = new Snake(p.x + 25, p.y, Math.PI, 2, 100)
+  const big = new Snake(p.x + 25, p.y, Math.PI, 2, 73)
   w.snakes.push(big)
   w.step()
   assert.equal(w.snakes.length, 0)
@@ -148,4 +148,59 @@ test('rivals repopulate after crossing into a distant part of the arena', () => 
   w.step()
   assert.ok(w.snakes.length > 10)
   assert.ok(w.food.near(w.player, 950).length > 50)
+})
+
+test('a snake exactly three times as long eats a smaller body and leaves reduced drops', () => {
+  const w = empty(),
+    p = w.player
+  p.score = 74
+  const small = new Snake(p.x, p.y + 115, Math.PI / 2, 3)
+  w.snakes.push(small)
+  assert.equal(p.length, small.length * 3)
+  assert.equal(w.leader, p)
+  w.step()
+  assert.ok(small.dead)
+  assert.ok(!p.dead)
+  const bite = w.events.find((e) => e.hunter === p)
+  assert.equal(bite.gain, Math.ceil(small.path.length / 3))
+  assert.ok(p.score >= 74 + bite.gain)
+  assert.ok(w.food.drops.size > 0)
+  for (const d of w.food.drops) assert.equal(d.value, 2)
+})
+
+test('a giant rival wins a head-on bite and the player sees who ate them', () => {
+  const w = empty(),
+    p = w.player
+  const giant = new Snake(p.x + 25, p.y, Math.PI, 1, 110)
+  giant.name = 'Nova'
+  w.snakes.push(giant)
+  w.step()
+  assert.equal(w.reason, 'Nova ate you')
+  assert.equal(w.leader, giant)
+  assert.ok(giant.score > 110)
+})
+
+test('ghost prevents bites in either direction', () => {
+  for (const index of [0, 1]) {
+    const w = empty(),
+      p = w.player
+    w.snakes.push(new Snake(p.x + 25, p.y, Math.PI, 1, 90))
+    w.snakes[index].effects.ghost = 3
+    w.step()
+    assert.equal(w.snakes.length, 2)
+    assert.equal(w.food.drops.size, 0)
+  }
+})
+
+test('the crown changes hands on growth and death', () => {
+  const w = empty(),
+    p = w.player
+  const rival = new Snake(1200, 1500, 0, 1, 5)
+  w.snakes.push(rival)
+  assert.equal(w.leader, rival)
+  p.score = 6
+  assert.equal(w.leader, p)
+  p.x = 4
+  w.step()
+  assert.equal(w.leader, rival)
 })

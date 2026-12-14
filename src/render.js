@@ -39,7 +39,23 @@ function sparkle(c, x, y, r) {
   c.fill()
 }
 
-function menuSnake(c, x, y, r, color, t, rotation, reach, wave, hero = false) {
+function crown(c, x, y, width) {
+  c.save()
+  c.translate(x, y)
+  c.scale(width / 24, width / 24)
+  c.lineJoin = 'round'
+  c.strokeStyle = '#361e17'
+  c.lineWidth = 3
+  const shape = new Path2D('M1 -8 L7 -3 L12 -11 L17 -3 L23 -8 L20 6 H4Z M4 7H20V10H4Z')
+  c.stroke(shape)
+  c.fillStyle = '#ffd83c'
+  c.fill(shape)
+  c.fillStyle = '#fff8c7'
+  c.fillRect(6, 3, 12, 1.5)
+  c.restore()
+}
+
+function menuSnake(c, x, y, r, color, t, rotation, reach, wave, hero = false, style = 0) {
   c.save()
   c.translate(x, y)
   c.rotate(rotation)
@@ -53,7 +69,7 @@ function menuSnake(c, x, y, r, color, t, rotation, reach, wave, hero = false) {
   const head = path.at(-1),
     p = path.at(-4)
   const angle = Math.atan2(head.y - p.y, head.x - p.x)
-  snakeArt(c, { ...head, path, angle, radius: r, color }, t, hero)
+  snakeArt(c, { ...head, path, angle, radius: r, color, style }, t)
   c.restore()
 }
 
@@ -153,7 +169,7 @@ export class Renderer {
     c.restore()
   }
 
-  menu(t, color) {
+  menu(t, color, style) {
     const { w, h, u, c, portrait } = this
     this.background(0, 0, portrait ? 0.78 : 1)
     for (const dot of this.dots) {
@@ -185,6 +201,7 @@ export class Renderer {
       width,
       9.42,
       true,
+      style,
     )
   }
 
@@ -248,6 +265,29 @@ export class Renderer {
       const s = world.snakes[i]
       if (visible(s, 70) || s.path.some((pt) => visible(pt, 70))) snakeArt(c, s, t)
     }
+    const leader = world.leader
+    for (const rival of world.snakes) {
+      if (!visible(rival, 50)) continue
+      const champion = rival === leader
+      if (!champion && rival === p) continue
+      const edible = p.canEat(rival),
+        danger = rival.canEat(p)
+      const label = (edible ? '+ ' : danger ? '! ' : '') + rival.name
+      c.save()
+      c.translate(rival.x, rival.y - rival.radius * 1.2 - 17 / z)
+      c.scale(1 / z, 1 / z)
+      c.font = '600 15px "Fredoka Variable", sans-serif'
+      c.textAlign = 'center'
+      c.lineWidth = 4
+      c.lineJoin = 'round'
+      const x = champion ? 13 : 0
+      c.strokeStyle = '#050e29'
+      c.strokeText(label, x, 5)
+      c.fillStyle = edible ? '#bdff55' : danger ? '#ff7181' : champion ? '#ffdf5a' : '#e1ebff'
+      c.fillText(label, x, 5)
+      if (champion) crown(c, -c.measureText(label).width / 2 - 11, 0, 20)
+      c.restore()
+    }
     if (p.boost && !p.dead) {
       this.burst(p.x - p.radius * Math.cos(p.angle), p.y - p.radius * Math.sin(p.angle), p.color, 2)
     }
@@ -299,6 +339,14 @@ export class Renderer {
       c.arc(local(s.x, p.x), local(s.y, p.y), s === p ? 3.8 : 1.8, 0, tau)
       c.fill()
     }
+    const leader = world.leader
+    if (leader)
+      crown(
+        c,
+        clamp(local(leader.x, p.x), 8, size - 8),
+        clamp(local(leader.y, p.y) - 6, 8, size - 8),
+        12,
+      )
     c.restore()
   }
 }

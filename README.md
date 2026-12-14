@@ -4,7 +4,7 @@ A single-player browser game with free steering, 32 computer-controlled rivals, 
 
 ## Play
 
-Open the built `dist/index.html` in a browser, or use the development server below. Select a color and press Play or Enter.
+Open the built `dist/index.html` in a browser, or use the development server below. Use the menu arrows to choose Viper, Classic, or Visor, then choose a color and press Play or Enter.
 
 | Input | Steer | Boost |
 | --- | --- | --- |
@@ -12,13 +12,15 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 | Mouse | Point where you want to go | Hold a mouse button |
 | Touch | Drag anywhere | Hold a second finger down |
 
-Press Escape or P to pause. Your own tail is safe. The border and other snakes are lethal. A head-on collision kills both unprotected snakes. Defeated snakes leave food along their trails for 36 seconds.
+Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. Defeated snakes leave food along their trails for 36 seconds.
+
+The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. A green + marks edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
 
 - Magnet pulls food closer for 9 seconds.
 - Double growth doubles points for 10 seconds.
 - Ghost lets you pass through rivals for 6 seconds. The border remains lethal.
 
-The camera pulls back as your snake grows longer and thicker. The radar shows nearby snakes and approaching boundaries. The game keeps the best score, color, and sound setting in local storage when available.
+The camera pulls back as your snake grows longer and thicker. The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
 
 ## Development
 

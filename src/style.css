@@ -459,3 +459,83 @@ dialog .primary {
     font-size: 22px;
   }
 }
+#leader {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: #f6ba3f99;
+  background: linear-gradient(#34375c, #1a203e);
+  font-size: clamp(16px, 2.4dvh, 22px);
+}
+#leader span,
+#leader strong {
+  color: #ffe176;
+}
+@media (max-width: 1050px) {
+  #leader {
+    position: static;
+    transform: none;
+  }
+}
+@media (max-width: 800px) {
+  #leader span,
+  #record:has(+ #current:not([hidden])) {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  #leader {
+    padding: 0 0.55em;
+    gap: 0.3em;
+  }
+  #leader,
+  #current {
+    font-size: clamp(13px, 4vw, 17px);
+  }
+  #current {
+    padding: 0 0.6em;
+  }
+  #leader strong {
+    font-weight: 600;
+  }
+}
+@media (max-width: 365px) {
+  #leader {
+    position: absolute;
+    transform: translateX(-50%);
+    top: 52px;
+    height: 32px;
+  }
+  #effects {
+    top: 100px;
+  }
+}
+#style {
+  position: absolute;
+  left: 50%;
+  top: 55.7%;
+  translate: -50% -50%;
+  font-size: clamp(14px, 2.35dvh, 24px);
+  color: #d7f4ff;
+  letter-spacing: 0.09em;
+  font-weight: 600;
+}
+#colors {
+  top: 61.5%;
+}
+@media (max-aspect-ratio: 88/100) {
+  #style {
+    top: 51%;
+  }
+  #colors {
+    top: 56%;
+  }
+}
+@media (max-height: 540px) {
+  #style {
+    font-size: 3.5dvh;
+  }
+  #colors {
+    top: 62%;
+  }
+}
