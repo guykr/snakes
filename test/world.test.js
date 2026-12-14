@@ -775,6 +775,27 @@ test('background foraging is staggered while active pickups still happen every t
   assert.equal(counts.get(below), 20)
 })
 
+test('Layer 5 keeps player pickups immediate and spreads giant searches over four ticks', () => {
+  const w = empty()
+  const p = w.player
+  p.score = 22574
+  const giant = new Snake(8000, 8000, 0, 2, 35987, 200)
+  giant.think = 1
+  giant.activate('magnet')
+  giant.activate('magnet')
+  giant.activate('magnet')
+  w.snakes.push(giant)
+  const pellet = { x: giant.x + 700, y: giant.y, value: 1, expires: 10 }
+  w.food.add(pellet)
+  for (let tick = 1; tick <= 4; tick++) {
+    w.food.add({ x: p.x, y: p.y, value: 1, expires: 10 })
+    w.step()
+    assert.equal(p.score, 22574 + tick)
+  }
+  assert.equal(pellet.x, 8700 - STEP * 4 * 450 * 2.25)
+  assert.equal(w.food.drops.size, 1)
+})
+
 test('Layer 4 recycles surplus giants and keeps the closest visible rival below', () => {
   const w = empty()
   const p = w.player

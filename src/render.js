@@ -16,6 +16,17 @@ import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
+const dotColors = palette.map(([, , hex]) => hex.slice(1).match(/../g).map((s) => parseInt(s, 16)))
+
+// Blend tiny pellets over the four neighboring pixels so motion stays
+// smooth even when the camera pans a fraction of a pixel per frame.
+function dot(data, offset, color, weight) {
+  if (data[offset + 3] >= weight) return
+  data[offset] = color[0]
+  data[offset + 1] = color[1]
+  data[offset + 2] = color[2]
+  data[offset + 3] = weight
+}
 
 function hexTile() {
   const tile = document.createElement('canvas')
@@ -365,11 +376,72 @@ export class Renderer {
     }
   }
 
+  // When a pellet is roughly a pixel wide, batch the field in one bitmap.
+  // Moving food no longer forces dozens of tile textures to be repainted.
+  drawDots(food, x, y, z, t, rx, ry) {
+    const { c, canvas, dpr } = this
+    // Upscale slightly to give single-pixel food a soft halo. Limit the
+    // upload size on large screens, independent of the main canvas DPR.
+    const density = Math.min(0.75, Math.sqrt(360000 / (this.w * this.h)))
+    const width = Math.ceil(this.w * density)
+    const height = Math.ceil(this.h * density)
+    if (!this.dotsCanvas || this.dotsCanvas.width !== width || this.dotsCanvas.height !== height) {
+      this.dotsCanvas = document.createElement('canvas')
+      this.dotsCanvas.width = width
+      this.dotsCanvas.height = height
+      this.pixels = c.createImageData(width, height)
+    }
+    const data = this.pixels.data
+    data.fill(0)
+    const sx = (z * width) / this.w
+    const sy = (z * height) / this.h
+    const right = Math.min(SIZE, x + rx)
+    const bottom = Math.min(SIZE, y + ry)
+    const large = []
+    for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
+      for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
+        for (const f of food.tile(i, j)) {
+          if (f.power || f.size) {
+            if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) large.push(f)
+            continue
+          }
+          const px = (f.x - x) * sx + width / 2 - 0.5
+          const py = (f.y - y) * sy + height / 2 - 0.5
+          if (px < 0 || py < 0 || px >= width - 1 || py >= height - 1) continue
+          const ix = Math.floor(px)
+          const iy = Math.floor(py)
+          const u = px - ix
+          const v = py - iy
+          const offset = (ix + iy * width) * 4
+          const color = dotColors[f.color]
+          dot(data, offset, color, 320 * (1 - u) * (1 - v))
+          dot(data, offset + 4, color, 320 * u * (1 - v))
+          dot(data, offset + 4 * width, color, 320 * (1 - u) * v)
+          dot(data, offset + 4 * width + 4, color, 320 * u * v)
+        }
+      }
+    }
+    this.dotsCanvas.getContext('2d').putImageData(this.pixels, 0, 0)
+    c.save()
+    c.resetTransform()
+    c.drawImage(this.dotsCanvas, 0, 0, canvas.width, canvas.height)
+    c.restore()
+    for (const f of large) {
+      if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
+      else pellet(c, f, t, z * dpr)
+    }
+  }
+
   drawFood(food, x, y, z, t, player) {
     const { w, h, c, dpr } = this
     const margin = Math.max(64, food.maxDropSize * 4.2)
     const rx = w / (2 * z) + margin,
       ry = h / (2 * z) + margin
+    if (this.compact && z * dpr < 0.14) {
+      this.tiles.clear()
+      this.drawDots(food, x, y, z, t, rx, ry)
+      return
+    }
     if (z > (this.compact ? 0.38 : 0.24)) {
       this.tiles.clear()
       for (const f of food.near({ x, y }, rx, ry)) {
@@ -422,7 +494,7 @@ export class Renderer {
           for (const f of items) {
             if (f.size) continue
             if (f.power) powerIcon(ctx, f.power, f.x, f.y, 16, 0)
-            else pellet(ctx, f, 0)
+            else pellet(ctx, f, 0, scale)
           }
         }
         next.set(key, tile)
@@ -431,7 +503,7 @@ export class Renderer {
     }
     for (const tile of next.values()) {
       for (const f of tile.balls) {
-        if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) pellet(c, f, t)
+        if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) pellet(c, f, t, z * dpr)
       }
     }
     this.tiles = next
@@ -509,6 +581,7 @@ export class Renderer {
       right: (left + w) / z,
       bottom: (top + h) / z,
       compact: this.compact,
+      distant: this.compact && z < 0.17,
     }
     const inView = (s) => {
       const pad = s.radius * 3

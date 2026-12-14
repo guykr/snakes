@@ -23,7 +23,7 @@ function sprite(size, paint) {
   paint(c)
   // Pre-filter smaller sprites once so rotation stays smooth when zoomed out.
   let source = canvas
-  while (source.width >= 48) {
+  while (source.width >= 12) {
     const copy = document.createElement('canvas')
     copy.width = copy.height = source.width / 2
     copy.getContext('2d').drawImage(source, 0, 0, copy.width, copy.height)
@@ -101,7 +101,7 @@ function stamp(c, img, x, y, r, pixelScale = 1) {
   c.drawImage(img, x - r, y - r, r * 2, r * 2)
 }
 
-export function pellet(c, f, t) {
+export function pellet(c, f, t, pixelScale = 1) {
   const pulse = Math.sin(t * 3 + (f.x + f.y) * 0.014)
   let size = f.size ? f.size * (1 + 0.035 * pulse) : (f.value > 1 ? 8.5 : 6) * (1 + 0.075 * pulse)
   if (f.fromHead !== undefined && f.expires - t > DROP_LIFETIME - DEATH_DURATION && !reducedMotion.matches) {
@@ -110,7 +110,7 @@ export function pellet(c, f, t) {
     if (age <= 0) return
     if (age < 0.32) size *= Math.min(1, age / 0.15) + 0.17 * Math.sin(Math.PI * age / 0.32)
   }
-  stamp(c, balls[f.color], f.x, f.y, size / 0.3)
+  stamp(c, balls[f.color], f.x, f.y, size / 0.3, pixelScale)
 }
 
 export const powers = {
@@ -414,7 +414,7 @@ export function deepSnake(c, s, view, zoom, depth) {
   c.globalAlpha = 0.74 / depth
   for (const points of runs) {
     ribbon(c, points, 1, 0, 0, '#233a70')
-    ribbon(c, points, 0.87, -0.07, 0, '#324b88')
+    if (!view.distant) ribbon(c, points, 0.87, -0.07, 0, '#324b88')
     if (!view.compact) ribbon(c, points, 0.22, -0.39, 0, '#4363a3')
     const step = Math.max(1, Math.round((r * 1.4) / (stride * SPACE)))
     for (let j = step; j < points.length; j += step) {
@@ -438,7 +438,8 @@ export function deepSnake(c, s, view, zoom, depth) {
 export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view = null, dive = null) {
   const { x, y, color: i, radius: r } = s
   const [, light, bright, base, dark] = palette[i]
-  const stride = view ? Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE)) : 1
+  const step = view?.distant ? Math.min(r * 0.56, 16 / zoom) : Math.min(r * 0.45, 12 / zoom)
+  const stride = view ? Math.max(1, Math.floor(step / SPACE)) : 1
   const runs = visibleTrails(s, view, stride)
   const small = view && r * zoom < (view.compact ? 32 : 8)
   if (!runs.length) return
@@ -464,7 +465,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
         point.radius *= scale
       }
     }
-    if (s.boost || s.effects?.magnet) {
+    if (s.boost || (s.effects?.magnet && !view?.distant)) {
       // Fade the light down the neck instead of stacking translucent
       // discs along the entire body of a coiled giant.
       const alpha = c.globalAlpha
@@ -485,7 +486,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
     if (!small) ribbon(c, edges, 0.94, 0, 0, dark)
     ribbon(c, edges, 0.865, -0.055, 0, base)
     ribbon(c, edges, 0.675, -0.125, 0, bright)
-    ribbon(c, edges, 0.27, -0.38, 0, light + '5a')
+    if (!view?.distant) ribbon(c, edges, 0.27, -0.38, 0, light + '5a')
     if (!small) ribbon(c, edges, 0.054, -0.607, 0, '#ffffff8c')
     if (!small) ribbon(c, edges, 0.04, 0.76, 0, bright + '9c')
     const gap = r * 1.35

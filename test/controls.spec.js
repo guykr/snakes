@@ -333,4 +333,39 @@ test.describe('phone rendering', () => {
     })
     expect(sizes).toEqual({ initial: 720, reduced: 360, head: { x: 180, y: 329 }, sameZoom: true })
   })
+
+  test('zoomed-out food follows Magnet, camera movement and pickup at phone resolution', async ({ page }) => {
+    const samples = await page.evaluate(async () => {
+      const { Renderer } = await import('/src/render.js')
+      const { World } = await import('/src/world.js')
+      const r = new Renderer(document.createElement('canvas'))
+      for (let i = 0; i < 60; i++) r.adjustQuality(1 / 30)
+      const w = new World(1, false)
+      const p = w.player
+      p.score = 22574
+      const f = { x: p.x + 600, y: p.y, color: 0, value: 1 }
+      w.food.add(f)
+      function draw(cameraX) {
+        r.c.clearRect(0, 0, 360, 658)
+        r.drawFood(w.food, cameraX, p.y, 0.1, 0, p)
+        const row = r.c.getImageData(0, 327, 360, 4).data
+        let peak = 0, position = -1
+        for (let i = 0; i < row.length; i += 4) {
+          if (row[i + 1] > peak) {
+            peak = row[i + 1]
+            position = (i / 4) % 360
+          }
+        }
+        return position
+      }
+      const start = draw(p.x)
+      w.food.pull(f, p, 0.5)
+      const moved = draw(p.x + 100)
+      w.eat(p)
+      return [start, moved, draw(p.x)]
+    })
+    expect(Math.abs(samples[0] - 240)).toBeLessThanOrEqual(2)
+    expect(Math.abs(samples[1] - 200)).toBeLessThanOrEqual(2)
+    expect(samples[2]).toBe(-1)
+  })
 })

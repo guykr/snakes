@@ -519,7 +519,7 @@ export class World {
     s.boost = aligned && this.time < s.dashUntil
   }
 
-  eat(s) {
+  eat(s, elapsed = STEP) {
     const grid = this.foodAt(s.layer)
     const magnet = s.magnetMultiplier
     const reach = s.pickupRadius
@@ -533,7 +533,7 @@ export class World {
       const pickup = f.power ? powerReach : f.size ? Math.max(reach, s.radius + f.size) : reach
       if (d > pickup ** 2) {
         if (!f.power && d < magnetReach ** 2) {
-          const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
+          const t = Math.min(0.4, (elapsed * 450 * magnet) / Math.sqrt(d))
           grid.pull(f, s, t)
         }
         continue
@@ -671,10 +671,14 @@ export class World {
         this.snakes.splice(i, 1)
         continue
       }
-      // Stagger background foraging at 20 Hz. Movement and all active
-      // layer interactions still use the full 120 Hz simulation.
+      // Giant rivals cover only a fraction of a mouthful in four ticks.
+      // Stagger their food searches, preserving Magnet's pull per second.
+      // The player, steering and collision checks still run at 120 Hz.
       const depth = s.layer - this.player.layer
-      if (!depth || (depth <= DEPTH_COUNTS.length && (this.tick + i) % 6 === 0)) this.eat(s)
+      const interval = depth ? 6 : s !== this.player && s.layer >= 5 ? 4 : 1
+      if (depth <= DEPTH_COUNTS.length && (this.tick + i) % interval === 0) {
+        this.eat(s, depth ? STEP : STEP * interval)
+      }
       if (s.layer > this.player.layer + DEPTH_COUNTS.length) {
         this.snakes.splice(i, 1)
         this.respawns.push(this.time + 1)
