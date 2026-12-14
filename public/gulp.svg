@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 580 208">
+ <defs>
+  <linearGradient id="white" x2="0" y2="1">
+   <stop stop-color="#fff"/><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#bdfaff"/>
+  </linearGradient>
+  <linearGradient id="gold" x2="0" y2="1">
+   <stop stop-color="#fff778"/><stop offset=".55" stop-color="#ffdc38"/><stop offset="1" stop-color="#ff9a0e"/>
+  </linearGradient>
+  <g id="letters" fill-rule="evenodd">
+   <path transform="rotate(-9 96 100)" d="M140 60Q145 39 113 36C6 24 0 177 102 171Q149 170 149 149L149 107Q149 90 132 90H98Q85 90 85 105Q85 120 98 120H110V134C50 149 58 53 115 73Q136 80 140 60Z"/>
+   <path transform="rotate(-4 218 100)" d="M158 49Q158 29 180 29Q202 29 202 49V105Q202 121 216 121Q230 121 230 105V49Q230 29 251 29Q272 29 272 49V106Q272 159 215 159Q158 159 158 106Z"/>
+   <path transform="rotate(3 324 90)" d="M284 46Q284 25 306 25Q328 25 328 46V116H356Q373 116 373 136Q373 155 356 155H305Q284 155 284 135Z"/>
+   <path transform="rotate(7 428 98)" d="M379 50Q379 30 399 30H438C515 30 509 127 440 127H423V143Q423 162 401 162Q379 162 379 143ZM423 65V93H433C454 93 454 65 433 65Z"/>
+  </g>
+  <g id="bang" transform="rotate(13 520 110)">
+    <path d="M496 66Q493 42 522 42Q552 42 547 66L539 113Q537 127 521 127Q505 127 503 113Z"/>
+    <circle cx="521" cy="154" r="22"/>
+  </g>
+  <g id="all"><use xlink:href="#letters"/><use xlink:href="#bang"/></g>
+ </defs>
+ <g stroke-linejoin="round">
+  <g fill="#052659" stroke="#052659" stroke-width="22"><use xlink:href="#all" y="13"/><use xlink:href="#all"/></g>
+  <use xlink:href="#letters" y="10" fill="#0685d5"/>
+  <use xlink:href="#letters" y="5" fill="#58dffa"/>
+  <use xlink:href="#letters" fill="url(#white)"/>
+  <use xlink:href="#bang" y="10" fill="#e45614"/>
+  <use xlink:href="#bang" fill="url(#gold)"/>
+  <path d="M520 82L526 63Q528 58 535 59" stroke="white" stroke-width="7" stroke-linecap="round" fill="none"/>
+ </g>
+</svg>
