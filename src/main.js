@@ -319,6 +319,8 @@ function updateBonus() {
 function feedback() {
   updateBonus()
   const p = world.player
+  // A large pile can produce hundreds of pickup events in a single frame.
+  if ($('score').textContent !== String(p.score)) $('score').textContent = p.score
   if (p.layer !== renderer.layer) {
     const descending = p.layerGrace > 0 && p.layer > renderer.layer
     renderer.diveFrom =
@@ -349,7 +351,6 @@ function feedback() {
       if (hunter === p || snake === p) {
         const attacking = hunter === p
         sound(attacking ? 'drain' : 'drained')
-        $('score').textContent = p.score
         biteColor = attacking ? '#f2bdff' : '#ff899a'
         biteText = attacking ? 'Drained ' + snake.name + ' +' + gain : hunter.name + ' stole ' + stolen
         biteUntil = world.time + 1.5
@@ -364,14 +365,12 @@ function feedback() {
         food.power ? powers[food.power][1] : food.color,
         food.power ? 28 : 6,
       )
-      $('score').textContent = p.score
     } else {
       if (hunter === p) {
         biteColor = '#bbff49'
         biteText = 'Ate ' + snake.name + '  +' + gain
         biteUntil = world.time + 1.75
         sound('bite')
-        $('score').textContent = p.score
       }
       if (snake.layer === p.layer) renderer.burst(snake.x, snake.y, snake.color, 30)
       if (snake === p) {

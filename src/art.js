@@ -333,7 +333,7 @@ export function deepSnake(c, s, view, zoom, depth) {
   for (const points of runs) {
     ribbon(c, points, 1, 0, 0, '#233a70')
     ribbon(c, points, 0.87, -0.07, 0, '#324b88')
-    ribbon(c, points, 0.22, -0.39, 0, '#4363a3')
+    if (!view.compact) ribbon(c, points, 0.22, -0.39, 0, '#4363a3')
     const step = Math.max(1, Math.round((r * 1.4) / (stride * SPACE)))
     for (let j = step; j < points.length; j += step) {
       const point = points[j]
@@ -358,7 +358,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
   const [, light, bright, base, dark] = palette[i]
   const stride = view ? Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE)) : 1
   const runs = visibleTrails(s, view, stride)
-  const small = view && r * zoom < 8
+  const small = view && r * zoom < (view.compact ? 32 : 8)
   if (!runs.length) return
   c.save()
   const ghost = s.effects?.ghost > 0

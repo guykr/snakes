@@ -708,3 +708,53 @@ test('deep layers populate food once and keep it across tile and proximity queri
   assert.equal(grid.tile(1, 1).length, tile.length - 1)
   assert.ok(!grid.near(pellet, 1).includes(pellet))
 })
+
+test('bounds contain the moving head and trail through boosted turns and tail trims', () => {
+  const s = new Snake(SIZE / 2, SIZE / 2, 0, 0, 3041)
+  const originalTail = s.path[0]
+  s.boost = true
+  for (let i = 0; i < 360; i++) {
+    s.target += 0.044
+    s.move(STEP, true)
+    const inside = (p) => p.x >= s.minX && p.x <= s.maxX && p.y >= s.minY && p.y <= s.maxY
+    assert.ok(inside(s) && s.path.every(inside))
+  }
+  assert.ok(s.minX > originalTail.x)
+})
+
+test('background foraging is staggered while active pickups still happen every tick', () => {
+  const w = empty()
+  w.player.score = 3041
+  const rival = new Snake(9000, 9000, 0, 1, 8352, 120)
+  const below = new Snake(9000, 9000, 0, 2, 11000, 120)
+  w.snakes.push(rival, below)
+  const counts = new Map()
+  w.eat = (s) => counts.set(s, (counts.get(s) || 0) + 1)
+  for (let tick = 0; tick < 120; tick++) w.step()
+  assert.equal(counts.get(w.player), 120)
+  assert.equal(counts.get(rival), 120)
+  assert.equal(counts.get(below), 20)
+})
+
+test('Layer 4 recycles surplus giants and keeps the closest visible rival below', () => {
+  const w = empty()
+  const p = w.player
+  p.score = 3041
+  const near = new Snake(p.x, p.y, 0, 1, layerStart(6), 120)
+  const far = new Snake(p.x + 2000, p.y, 0, 2, layerStart(6), 120)
+  w.snakes.push(near, far)
+  w.time = 1 - STEP / 2
+  w.step()
+  assert.deepEqual(w.snakes, [p, near])
+  assert.equal(w.respawns.length, 1)
+  near.score = layerStart(7) - 1
+  w.foodAt(6).add({ x: near.x, y: near.y, value: 1, expires: 20 })
+  for (let i = 0; i < 6; i++) w.step()
+  assert.equal(near.layer, 7)
+  assert.ok(!w.fields.has(7))
+  assert.ok(!w.snakes.includes(near))
+  p.changeScore(layerStart(8))
+  w.step()
+  assert.equal(p.layer, 8)
+  assert.ok(w.snakes.includes(p))
+})

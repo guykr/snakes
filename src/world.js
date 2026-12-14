@@ -7,12 +7,16 @@ export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 export const SPACE = 6
 const START_RADIUS = 15
 const START_REACH = 21
+const SCATTER_RANGE = 940
 export const LAYER_GRACE = 1.2
 const FIRST_DIVE = 150
 export const layerStart = (layer) => (layer === 1 ? 0 : FIRST_DIVE * 4 ** (layer - 2))
 const layerForScore = (score) =>
   score < FIRST_DIVE ? 1 : 2 + Math.floor(Math.log2(score / FIRST_DIVE) / 2)
 const RIVALS = 32
+// Keep the same depth range that spawn() populates. Otherwise a single
+// background rival can keep opening larger fields indefinitely.
+const DEPTH_COUNTS = [6, 1]
 const names = [
   'Nova',
   'Ziggy',
@@ -114,9 +118,10 @@ export class Snake {
     this.updateBounds()
   }
 
-  // Skip distant bodies before testing individual trail points. Rebuild
-  // bounds only when a sample changes, with room for the moving head.
+  // Conservative bounds reject distant probes. Grow with the head on each
+  // move, and tighten periodically as old samples leave the tail.
   updateBounds() {
+    this.trimmed = 0
     let minX = this.x,
       minY = this.y,
       maxX = this.x,
@@ -219,8 +224,19 @@ export class Snake {
       this.path.push({ x: last.x + dx * distance, y: last.y + dy * distance })
     }
     const extra = this.path.length - Math.floor(this.length / SPACE) - 1
-    if (extra > 0) this.path.splice(0, extra)
-    this.updateBounds()
+    if (extra > 0) {
+      this.path.splice(0, extra)
+      this.trimmed += extra
+    }
+    if (this.trimmed >= 128) {
+      this.updateBounds()
+    } else {
+      const newest = this.path.at(-1)
+      this.minX = Math.min(this.minX, newest.x - SPACE)
+      this.minY = Math.min(this.minY, newest.y - SPACE)
+      this.maxX = Math.max(this.maxX, newest.x + SPACE)
+      this.maxY = Math.max(this.maxY, newest.y + SPACE)
+    }
   }
 
   canDrain(other) {
@@ -282,6 +298,7 @@ export class World {
     this.events = []
     this.respawns = []
     this.time = 0
+    this.tick = 0
     this.reason = ''
     this.continueUsed = false
     this.rivalColors = colors.filter((c) => c !== color)
@@ -375,7 +392,7 @@ export class World {
   scatter(power, origin, grid = this.food) {
     const position = (axis) =>
       origin
-        ? rand(Math.max(38, origin[axis] - 940), Math.min(SIZE - 38, origin[axis] + 940))
+        ? rand(Math.max(38, origin[axis] - SCATTER_RANGE), Math.min(SIZE - 38, origin[axis] + SCATTER_RANGE))
         : rand(38, SIZE - 38)
     grid.add({
       x: position('x'),
@@ -390,7 +407,8 @@ export class World {
     const p = this.player
     // Keep most rivals playable and a few visible in the depths.
     const count = (layer) => this.snakes.filter((s) => s.layer === layer).length
-    const layer = count(p.layer + 1) < 6 ? p.layer + 1 : count(p.layer + 2) < 1 ? p.layer + 2 : p.layer
+    const depth = DEPTH_COUNTS.findIndex((target, i) => count(p.layer + i + 1) < target) + 1
+    const layer = p.layer + depth
     const low = layerStart(layer)
     const challenger = layer === p.layer && p.score >= 90 && this.time > 4 && Math.random() < 0.42
     const score = Math.floor(
@@ -523,7 +541,9 @@ export class World {
       else nutrition += f.value
       if (s === this.player) this.events.push({ type: 'eat', food: f })
       grid.remove(f)
-      if (!f.expires) this.scatter(f.power, f, grid)
+      // Once a mouth is comparable to the scatter area, local replacements
+      // can be swallowed again every tick. Replenish across the field instead.
+      if (!f.expires) this.scatter(f.power, reach > SCATTER_RANGE / 2 ? null : f, grid)
     }
     // Apply all pickups collected together before scoring this step's food.
     s.changeScore(nutrition * s.growthMultiplier)
@@ -601,6 +621,7 @@ export class World {
   step() {
     if (this.player.dead) return
     this.time += STEP
+    this.tick++
     for (const s of this.snakes) {
       if (s !== this.player && (s.think -= STEP) <= 0) {
         this.steer(s)
@@ -637,8 +658,18 @@ export class World {
     }
     for (let i = this.snakes.length - 1; i >= 0; i--) {
       const s = this.snakes[i]
-      if (s.dead) this.snakes.splice(i, 1)
-      else this.eat(s)
+      if (s.dead) {
+        this.snakes.splice(i, 1)
+        continue
+      }
+      // Stagger background foraging at 20 Hz. Movement and all active
+      // layer interactions still use the full 120 Hz simulation.
+      const depth = s.layer - this.player.layer
+      if (!depth || (depth <= DEPTH_COUNTS.length && (this.tick + i) % 6 === 0)) this.eat(s)
+      if (s.layer > this.player.layer + DEPTH_COUNTS.length) {
+        this.snakes.splice(i, 1)
+        this.respawns.push(this.time + 1)
+      }
     }
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       if (this.respawns[i] <= this.time) {
@@ -648,15 +679,23 @@ export class World {
     }
     if (Math.floor(this.time) !== Math.floor(this.time - STEP)) {
       for (const field of this.fields.values()) field.expire(this.time)
+      // Promotions can eventually move the entire population underwater.
+      // Keep the nearest silhouettes and recycle spare slots near the player.
+      const surplus = new Set()
+      DEPTH_COUNTS.forEach((target, i) => {
+        const below = this.snakes.filter((s) => s.layer === this.player.layer + i + 1)
+        below.sort((a, b) => dist2(this.player, a) - dist2(this.player, b))
+        for (const s of below.slice(target)) surplus.add(s)
+      })
       // Keep a few rivals above in case a drain sends the player back up.
-      // Refill the remaining slots near the active depth.
       let above = 0
       for (let i = this.snakes.length - 1; i >= 0; i--) {
         const s = this.snakes[i]
         const cutoff = Math.max(3150, (this.viewRadius || 0) * 2) ** 2
         if (
           s !== this.player &&
-          ((s.layer < this.player.layer && ++above > 3) ||
+          (surplus.has(s) ||
+            (s.layer < this.player.layer && ++above > 3) ||
             (dist2(this.player, s) > cutoff && s.path.every((pt) => dist2(this.player, pt) > cutoff)))
         ) {
           this.snakes.splice(i, 1)

@@ -2,7 +2,7 @@ import { diveFrame, drawWake } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky } from './sky.js'
 import { drainColor, edibleColor, deepSnake, snakeArt, pellet, powerIcon, palette } from './art.js'
-import { SIZE, cameraScale, LAYER_GRACE } from './world.js'
+import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
@@ -109,6 +109,7 @@ export class Renderer {
     this.grid = this.c.createPattern(hexTile(), 'repeat')
     this.pixelLimit = 3600000
     this.slowFrames = 0
+    this.compact = false
     this.particles = []
     this.drains = []
     this.tiles = new Map()
@@ -116,13 +117,16 @@ export class Renderer {
   }
 
   adjustQuality(dt) {
-    // Reduce only the canvas backing resolution on sustained missed frames.
-    // Keep CSS, controls and physics at their original size and speed.
-    if (this.pixelLimit <= 1150000) return
+    // Shed detail only after sustained missed frames. Keep CSS, controls
+    // and physics at their original size and speed.
+    // A phone's entire high-DPI canvas can be smaller than the desktop floor.
+    const floor = Math.min(1150000, this.w * this.h)
+    if (this.pixelLimit <= floor) return
     this.slowFrames = Math.max(0, this.slowFrames + (dt > 0.024 ? 1 : -0.35))
     if (this.slowFrames > 14) {
       this.slowFrames = 0
-      this.pixelLimit = Math.max(1150000, this.canvas.width * this.canvas.height * 0.56)
+      this.compact = true
+      this.pixelLimit = Math.max(floor, this.canvas.width * this.canvas.height * 0.56)
       const z = this.zoom
       this.resize()
       this.zoom = z
@@ -132,6 +136,8 @@ export class Renderer {
   resize() {
     const w = window.innerWidth,
       h = window.innerHeight
+    // A larger viewport should retain at least the usual desktop pixel budget.
+    this.pixelLimit = Math.max(this.pixelLimit, Math.min(1150000, w * h))
     const dpr = (this.dpr = Math.min(2, devicePixelRatio, Math.sqrt(this.pixelLimit / (w * h))))
     this.canvas.width = Math.round(w * dpr)
     this.canvas.height = Math.round(h * dpr)
@@ -147,6 +153,7 @@ export class Renderer {
     }
     this.w = w
     this.h = h
+    this.tiles.clear()
     const bg = this.c.createRadialGradient(
       w * 0.5,
       h * 0.42,
@@ -322,9 +329,9 @@ export class Renderer {
     }
   }
 
-  drawFood(food, x, y, z, t) {
+  drawFood(food, x, y, z, t, player) {
     const { w, h, c, dpr } = this
-    if (z > 0.24) {
+    if (z > (this.compact ? 0.38 : 0.24)) {
       this.tiles.clear()
       for (const f of food.near({ x, y }, (w / 2 + 60) / z, (h / 2 + 60) / z)) {
         if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
@@ -338,6 +345,9 @@ export class Renderer {
     const scale = z * dpr > 0.31 ? 0.5 : z * dpr > 0.15 ? 0.25 : 0.125
     const pad = 64 // Include the glow of the largest drop across tile edges.
     const side = TILE + 2 * pad
+    // A Magnet can dirty many tiles every tick. Batch distant changes on
+    // slow devices, but always redraw within pickup range of the player.
+    const live = side / 2 + player.pickupRadius + player.speed * 0.1
     const rx = w / (2 * z) + pad,
       ry = h / (2 * z) + pad
     const next = new Map()
@@ -356,11 +366,16 @@ export class Renderer {
           canvas.width = canvas.height = side * scale
           tile = { canvas, scale }
         }
-        if (tile.items !== items) {
+        const nearby =
+          Math.abs(left + side / 2 - player.x) < live && Math.abs(top + side / 2 - player.y) < live
+        const refresh = !this.compact || nearby || tile.food !== food || t - tile.time >= 0.1
+        if (tile.items !== items && refresh) {
           const ctx = tile.canvas.getContext('2d')
           ctx.setTransform(scale, 0, 0, scale, -left * scale, -top * scale)
           ctx.clearRect(left, top, side, side)
           tile.items = items
+          tile.food = food
+          tile.time = t
           for (const f of items) {
             if (f.power) powerIcon(ctx, f.power, f.x, f.y, 16, 0)
             else pellet(ctx, f, 0)
@@ -439,8 +454,25 @@ export class Renderer {
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
     world.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
-    const view = { left: left / z, top: top / z, right: (left + w) / z, bottom: (top + h) / z }
-    const below = world.snakes.filter((s) => s.layer > p.layer).sort((a, b) => b.layer - a.layer)
+    const view = {
+      left: left / z,
+      top: top / z,
+      right: (left + w) / z,
+      bottom: (top + h) / z,
+      compact: this.compact,
+    }
+    const inView = (s) => {
+      const pad = s.radius * 3
+      return (
+        s.maxX >= view.left - pad &&
+        s.minX <= view.right + pad &&
+        s.maxY >= view.top - pad &&
+        s.minY <= view.bottom + pad
+      )
+    }
+    const below = world.snakes
+      .filter((s) => s.layer > p.layer && inView(s))
+      .sort((a, b) => b.layer - a.layer)
     for (const s of below) {
       const depth = s.layer - p.layer
       deepSnake(c, s, view, z, depth + (dive?.opacity ?? 0))
@@ -456,18 +488,12 @@ export class Renderer {
       }
     }
     if (dive) c.globalAlpha = 1 - dive.opacity
-    this.drawFood(world.food, x, y, z, t)
+    this.drawFood(world.food, x, y, z, t, p)
     if (dive) c.globalAlpha = 1
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
       if (s.layer !== p.layer) continue
-      const pad = s.radius * 3
-      if (
-        s.maxX >= view.left - pad &&
-        s.minX <= view.right + pad &&
-        s.maxY >= view.top - pad &&
-        s.minY <= view.bottom + pad
-      ) {
+      if (inView(s)) {
         const drain = p.canDrain(s)
         const outline = !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
         if (dive && s === p) this.drawDive(world, dive, z, view)
@@ -569,13 +595,21 @@ export class Renderer {
     c.strokeStyle = '#ff446e'
     c.strokeRect(local(0, p.x), local(0, p.y), (size * SIZE) / range, (size * SIZE) / range)
     c.globalAlpha = 0.66
+    // Connect samples a couple of map pixels apart in one stroke per snake.
+    const stride = Math.max(1, Math.floor((2 * range) / (size * SPACE)))
+    c.lineWidth = 1.6
+    c.lineJoin = 'round'
     for (const s of world.snakes) {
       if (s.layer !== p.layer) continue
-      c.fillStyle = palette[s.color][2]
-      for (let i = 0; i < s.path.length; i += Math.max(7, Math.floor(range / (size * 6)))) {
+      c.strokeStyle = palette[s.color][2]
+      c.beginPath()
+      c.moveTo(local(s.x, p.x), local(s.y, p.y))
+      for (let i = s.path.length - 1; i >= 0; i -= stride) {
         const point = s.path[i]
-        c.fillRect(local(point.x, p.x) - 0.8, local(point.y, p.y) - 0.8, 1.6, 1.6)
+        c.lineTo(local(point.x, p.x), local(point.y, p.y))
       }
+      c.lineTo(local(s.path[0].x, p.x), local(s.path[0].y, p.y))
+      c.stroke()
     }
     c.globalAlpha = 1
     for (const s of world.snakes) {

@@ -284,3 +284,30 @@ test('diving switches the layer indicator and crown while keeping the run', asyn
   await expect(page.locator('#depth')).not.toHaveClass(/entering/)
   await expect(page.locator('#finish')).toBeHidden()
 })
+
+test.describe('phone rendering', () => {
+  test.use({ viewport: { width: 360, height: 658 }, deviceScaleFactor: 2 })
+
+  test('sustained slow frames reduce Layer 4 resolution without moving the camera', async ({ page }) => {
+    const sizes = await page.evaluate(async () => {
+      const { Renderer } = await import('/src/render.js')
+      const { World, Snake } = await import('/src/world.js')
+      const canvas = document.createElement('canvas')
+      const r = new Renderer(canvas)
+      const w = new World(1, false)
+      const p = w.player
+      p.score = 3041
+      p.activate('ghost')
+      w.snakes.push(new Snake(p.x + 350, p.y, 0, 2, 8352))
+      w.snakes.push(new Snake(p.x, p.y, 0, 3, 11000))
+      r.game(w, 1 / 60)
+      const zoom = r.zoom
+      r.adjustQuality(0.08)
+      const initial = canvas.width
+      for (let i = 0; i < 60; i++) r.adjustQuality(1 / 30)
+      r.game(w, 1 / 30)
+      return { initial, reduced: canvas.width, head: r.head, sameZoom: r.zoom === zoom }
+    })
+    expect(sizes).toEqual({ initial: 720, reduced: 360, head: { x: 180, y: 329 }, sameZoom: true })
+  })
+})
