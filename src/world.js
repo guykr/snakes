@@ -147,7 +147,7 @@ export class Snake {
     if (power === 'magnet') this.magnetMultiplier = Math.min(2.25, this.magnetMultiplier * 1.5 || 1)
   }
 
-  move(dt) {
+  move(dt, playerControlled = false) {
     for (const k in this.effects) {
       const left = this.effects[k] - dt
       this.effects[k] = left > 1e-9 ? left : 0
@@ -156,7 +156,12 @@ export class Snake {
     if (!this.effects.double) this.growthMultiplier = 1
     if (!this.effects.magnet) this.magnetMultiplier = 0
     this.pace += (this.targetPace - this.pace) * (1 - Math.exp(-3 * dt))
-    const turn = dt * Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
+    // Keep the player's steering response consistent as the head grows.
+    const playerRate = this.boost ? 9.2 : 7.6
+    const turnRate = playerControlled
+      ? playerRate
+      : Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
+    const turn = dt * turnRate
     this.angle += Math.max(-turn, Math.min(turn, difference(this.target, this.angle)))
     this.speed += ((this.boost ? 324 : 158) * this.pace - this.speed) * (1 - Math.exp(-16 * dt))
     this.x += this.speed * dt * Math.cos(this.angle)
@@ -510,7 +515,7 @@ export class World {
         this.steer(s)
         s.think = rand(0.08, 0.14) / Math.min(2, s.pace)
       }
-      s.move(STEP)
+      s.move(STEP, s === this.player)
     }
     // Decide collisions at pre-meal sizes. The largest successful hunter
     // gets the bite when multiple heads reach the same prey in one step.

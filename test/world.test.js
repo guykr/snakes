@@ -123,6 +123,29 @@ test('boost ramps up and releases, with fixed spacing and bounded turn rate', ()
     )
 })
 
+test('player quarter-turns stay quick at any size and stop on the requested heading', () => {
+  for (const score of [0, 100, 5000, 20000]) {
+    for (const boost of [false, true]) {
+      const w = empty()
+      const p = new Snake(SIZE / 2, SIZE / 2, Math.PI * 0.75, 0, score, 400)
+      w.player = w.snakes[0] = p
+      p.boost = boost
+      p.target = -Math.PI * 0.75 // Short turn across the ±π boundary.
+      const end = Math.PI * 1.25
+      const steps = boost ? 21 : 25
+      for (let i = 1; i <= steps; i++) {
+        const before = p.angle
+        w.step()
+        assert.ok(p.angle > before && p.angle - before < 0.08)
+        if (i < steps) assert.ok(p.angle < end)
+      }
+      assert.ok(Math.abs(p.angle - end) < 1e-9)
+      w.step()
+      assert.ok(Math.abs(p.angle - end) < 1e-9)
+    }
+  }
+})
+
 test('food, drops and powers follow head size without changing starting reach', () => {
   for (const score of [0, 100, 5000, 20000]) {
     const w = empty()
