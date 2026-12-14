@@ -361,6 +361,8 @@ test.describe('phone rendering', () => {
       const start = draw(p.x)
       w.food.pull(f, p, 0.5)
       const moved = draw(p.x + 100)
+      // Keep a random replacement pellet out of the sampled pixels.
+      w.scatter = () => {}
       w.eat(p)
       return [start, moved, draw(p.x)]
     })
