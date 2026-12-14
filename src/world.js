@@ -19,10 +19,15 @@ const FIRST_DIVE = 150
 export const layerStart = (layer) => (layer === 1 ? 0 : FIRST_DIVE * 4 ** (layer - 2))
 const layerForScore = (score) =>
   score < FIRST_DIVE ? 1 : 2 + Math.floor(Math.log2(score / FIRST_DIVE) / 2)
-const RIVALS = 32
+const RIVALS = 18
+const FOOD_POINTS = 43200
+const POWER_COUNT = 360
+// As the camera pulls back, group the same field's points into fewer pickups.
+// Stop thinning once the view approaches the size of the arena.
+const pelletValue = (layer) => 2 ** Math.min(6, Math.max(1, layer - 1))
 // Keep the same depth range that spawn() populates. Otherwise a single
 // background rival can keep opening larger fields indefinitely.
-const DEPTH_COUNTS = [6, 1]
+const DEPTH_COUNTS = [3, 1]
 const names = [
   'Nova',
   'Ziggy',
@@ -69,9 +74,8 @@ const difference = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 const heading = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
 
-// Match the surface density on each independent field without allocating
-// tens of thousands of pellets when a snake first crosses a threshold.
-function fillTile(grid, x, y) {
+// Populate deeper fields only as snakes or the camera reach each tile.
+function fillTile(grid, x, y, value) {
   const x0 = Math.max(x, 38),
     x1 = Math.min(x + TILE, SIZE - 38)
   const y0 = Math.max(y, 38),
@@ -79,10 +83,10 @@ function fillTile(grid, x, y) {
   if (x0 >= x1 || y0 >= y1) return
   const fraction = ((x1 - x0) * (y1 - y0)) / (SIZE - 76) ** 2
   const add = (power) =>
-    grid.add({ x: rand(x0, x1), y: rand(y0, y1), color: pick(colors), value: 1, power })
-  const count = Math.floor(43200 * fraction + Math.random())
+    grid.add({ x: rand(x0, x1), y: rand(y0, y1), color: pick(colors), value, power })
+  const count = Math.floor((FOOD_POINTS / value) * fraction + Math.random())
   for (let i = 0; i < count; i++) add()
-  if (Math.random() < 360 * fraction) add(pick(Object.keys(POWERS)))
+  if (Math.random() < POWER_COUNT * fraction) add(pick(Object.keys(POWERS)))
 }
 
 export function taper(fraction) {
@@ -366,8 +370,8 @@ export class World {
     this.continueUsed = false
     this.rivalColors = colors.filter((c) => c !== color)
     if (!populate) return
-    for (let i = 0; i < 43200; i++) this.scatter()
-    for (let i = 0; i < 360; i++) this.scatter(pick(Object.keys(POWERS)))
+    for (let i = 0; i < FOOD_POINTS / pelletValue(1); i++) this.scatter()
+    for (let i = 0; i < POWER_COUNT; i++) this.scatter({ power: pick(Object.keys(POWERS)) })
     for (let i = 1; i <= 6; i++) {
       this.food.add({ x: SIZE / 2 + i * 40, y: SIZE / 2 - i * 9, color: i % 6, value: 1 })
     }
@@ -387,7 +391,9 @@ export class World {
 
   foodAt(layer) {
     if (!this.fields.has(layer)) {
-      this.fields.set(layer, new FoodGrid([], this.populated ? fillTile : null))
+      const value = pelletValue(layer)
+      const populate = (grid, x, y) => fillTile(grid, x, y, value)
+      this.fields.set(layer, new FoodGrid([], this.populated ? populate : null))
     }
     return this.fields.get(layer)
   }
@@ -483,7 +489,7 @@ export class World {
     return best
   }
 
-  scatter(power, origin, grid = this.food) {
+  scatter({ power, value = pelletValue(1) } = {}, origin, grid = this.food) {
     const position = (axis) =>
       origin
         ? rand(Math.max(38, origin[axis] - SCATTER_RANGE), Math.min(SIZE - 38, origin[axis] + SCATTER_RANGE))
@@ -492,7 +498,7 @@ export class World {
       x: position('x'),
       y: position('y'),
       color: pick(colors),
-      value: 1,
+      value,
       power,
     })
   }
@@ -543,7 +549,8 @@ export class World {
       const d = dist2(f, s)
       if (d > 400 ** 2) continue
       const a = heading(s, f)
-      const cost = (d + 5000 * difference(a, s.angle) ** 2) / (f.power ? 2 : f.value)
+      const priority = f.power ? 2 : f.expires ? f.value : 1
+      const cost = (d + 5000 * difference(a, s.angle) ** 2) / priority
       if (cost < best) {
         best = cost
         target = a
@@ -642,7 +649,7 @@ export class World {
       grid.remove(f)
       // Once a mouth is comparable to the scatter area, local replacements
       // can be swallowed again every tick. Replenish across the field instead.
-      if (!f.expires) this.scatter(f.power, reach > SCATTER_RANGE / 2 ? null : f, grid)
+      if (!f.expires) this.scatter(f, reach > SCATTER_RANGE / 2 ? null : f, grid)
     }
     // Apply all pickups collected together before scoring this step's food.
     s.changeScore(nutrition * s.growthMultiplier)

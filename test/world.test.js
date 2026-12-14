@@ -1,4 +1,4 @@
-import { FoodGrid } from '../src/food.js'
+import { FoodGrid, TILE } from '../src/food.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Snake, World, STEP, SIZE, cameraScale, POWERS, layerStart, LAYER_GRACE } from '../src/world.js'
@@ -421,11 +421,14 @@ test('a giant leaves larger balls along bends and a bite preserves the remaining
   assert.ok(grid.drops.has(ball))
 })
 
-test('arena has 360 scattered powers and one opening pickup', () => {
+test('arena starts with 18 rival slots, half as many scattered pellets and the opening lane', () => {
   const w = new World()
+  assert.equal(w.snakes.length - 1 + w.respawns.length, 18)
   const items = w.food.near(w.player, SIZE)
   assert.equal(items.filter((f) => f.power).length, 361)
-  assert.equal(items.filter((f) => !f.power).length, 43206)
+  const pellets = items.filter((f) => !f.power)
+  assert.equal(pellets.length, 21606)
+  assert.equal(pellets.reduce((sum, f) => sum + f.value, 0), 43206)
 })
 
 test('boosted meals and bites raise score and peak without charging Second Chance', () => {
@@ -808,12 +811,30 @@ test('deep layers populate food once and keep it across tile and proximity queri
   const w = new World()
   const grid = w.foodAt(3)
   const tile = grid.tile(1, 1)
-  assert.ok(tile.length > 40)
   const pellet = tile[0]
   assert.ok(grid.near(pellet, 1).includes(pellet))
   grid.remove(pellet)
   assert.equal(grid.tile(1, 1).length, tile.length - 1)
   assert.ok(!grid.near(pellet, 1).includes(pellet))
+})
+
+test('deeper fields thin out while preserving points, including after a pickup', () => {
+  const w = new World()
+  for (const [layer, value] of [[2, 2], [3, 4], [4, 8], [5, 16], [6, 32], [7, 64], [8, 64]]) {
+    const grid = w.foodAt(layer)
+    const pellets = grid.tile(1, 1).filter((f) => !f.power)
+    const expected = (43200 / value) * (TILE / (SIZE - 76)) ** 2
+    assert.ok(Math.abs(pellets.length - expected) < 1)
+    assert.ok(pellets.every((f) => f.value === value))
+  }
+
+  const p = w.player
+  p.score = layerStart(5)
+  w.snakes = [p]
+  w.food = new FoodGrid([{ x: p.x, y: p.y, value: 16 }])
+  w.step()
+  assert.equal(p.score, layerStart(5) + 16)
+  assert.deepEqual(w.food.near(p, 1000).map((f) => f.value), [16])
 })
 
 test('bounds contain the moving head and trail through boosted turns and tail trims', () => {
