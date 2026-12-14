@@ -260,3 +260,72 @@ test('growth powers compound on the instant part of a bite', () => {
   w.kill(rival, '', p)
   assert.equal(p.score, 4 * Math.ceil(rival.path.length / 3))
 })
+
+test('zoomed-out movement and boost keep pace on desktop and mobile', () => {
+  const tiny = new Snake(500, 500, 0, 1)
+  for (const score of [100, 1000, 5000, 10000]) {
+    const s = new Snake(11000, 11000, 0, 1, score, 400)
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+    ]) {
+      const ratio = (s.speed * cameraScale(s, w, h)) / (tiny.speed * cameraScale(tiny, w, h))
+      assert.ok(ratio >= 1 && ratio <= 1.12)
+    }
+    const cruise = s.speed
+    s.boost = true
+    for (let j = 0; j < 60; j++) s.move(STEP)
+    assert.ok(s.speed > 2 * cruise)
+    assert.ok(Math.hypot(s.x - s.path.at(-1).x, s.y - s.path.at(-1).y) < 6)
+    for (let i = 1; i < s.path.length; i++) {
+      assert.ok(
+        Math.abs(Math.hypot(s.path[i].x - s.path[i - 1].x, s.path[i].y - s.path[i - 1].y) - 6) < 1e-6,
+      )
+    }
+    s.boost = false
+    for (let j = 0; j < 60; j++) s.move(STEP)
+    assert.ok(Math.abs(s.speed - cruise) < 1)
+  }
+})
+
+test('a rival cuts across the projected route then flees when edible', () => {
+  const w = empty(),
+    p = w.player
+  p.angle = 0
+  w.time = 12
+  const rival = new Snake(p.x + 140, p.y - 200, Math.PI / 2, 1, 10)
+  w.snakes.push(rival)
+  w.steer(rival)
+  assert.ok(Math.abs(rival.target - Math.PI / 2) < 0.2)
+  assert.ok(rival.boost)
+  p.score = 300
+  rival.y = p.y - 10
+  rival.angle = 0
+  w.steer(rival)
+  assert.ok(Math.cos(rival.target) > 0.8)
+})
+
+test('a big death clusters edible food around multiple points and preserves its value', () => {
+  const w = empty()
+  const big = new Snake(7000, 7000, 0, 3, 500)
+  w.kill(big, '')
+  const drops = [...w.food.drops]
+  assert.equal(drops.length, Math.ceil(big.path.length / 3))
+  assert.ok(drops.every((f) => f.value === 3 && f.size > 8.5 && f.color === 3 && !f.power))
+  const first = drops[0]
+  assert.ok(w.food.near(first, 80).length >= 12)
+  assert.ok(drops.some((f) => f.x > first.x + 1900))
+  assert.ok(drops.some((f) => Math.abs(f.y - first.y) > 20))
+  const eater = new Snake(first.x, first.y, 0, 1)
+  w.eat(eater)
+  assert.ok(eater.score > 0)
+  w.food.expire(36)
+  assert.equal(w.food.drops.size, 0)
+})
+
+test('arena has 360 scattered powers and one opening pickup', () => {
+  const w = new World()
+  const items = w.food.near(w.player, SIZE)
+  assert.equal(items.filter((f) => f.power).length, 361)
+  assert.equal(items.filter((f) => !f.power).length, 43206)
+})

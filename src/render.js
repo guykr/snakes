@@ -1,5 +1,5 @@
 import { paintSky } from './sky.js'
-import { snakeArt, pellet, powerIcon, palette } from './art.js'
+import { edibleColor, snakeArt, pellet, powerIcon, palette } from './art.js'
 import { SIZE, cameraScale } from './world.js'
 
 const tau = Math.PI * 2
@@ -37,6 +37,29 @@ function sparkle(c, x, y, r) {
       y + r * Math.sin((a * Math.PI) / 2),
     )
   c.fill()
+}
+
+function mealBadge(c, name, compact) {
+  const width = compact ? 0 : Math.ceil(c.measureText(name).width) + 12
+  const left = -(width + 38) / 2
+  c.beginPath()
+  c.roundRect(left, -10, width + 38, 20, 9)
+  c.fillStyle = '#081834'
+  c.fill()
+  c.strokeStyle = edibleColor
+  c.lineWidth = 1.5
+  c.stroke()
+  if (!compact) {
+    c.fillStyle = 'white'
+    c.fillText(name, 19, 5)
+  }
+  c.beginPath()
+  c.roundRect(left, -10, 38, 20, compact ? 9 : [9, 4, 4, 9])
+  c.fillStyle = edibleColor
+  c.fill()
+  c.font = '700 13px "Fredoka Variable", sans-serif'
+  c.fillStyle = '#153818'
+  c.fillText('EAT', left + 19, 4.5)
 }
 
 function crown(c, x, y, width) {
@@ -263,27 +286,42 @@ export class Renderer {
     }
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
-      if (visible(s, 70) || s.path.some((pt) => visible(pt, 70))) snakeArt(c, s, t)
+      if (visible(s, 70) || s.path.some((pt) => visible(pt, 70))) {
+        const outline = !p.dead && p.canEat(s) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
+        snakeArt(c, s, t, outline, z)
+      }
     }
     const leader = world.leader
+    // Mark every edible body, but keep text on the closest visible targets.
+    const distance = (s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2
+    const badges = world.snakes
+      .filter((s) => visible(s, 0) && p.canEat(s))
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, w < 500 ? 3 : 5)
     for (const rival of world.snakes) {
       if (!visible(rival, 50)) continue
       const champion = rival === leader
       if (!champion && rival === p) continue
-      const edible = p.canEat(rival),
+      const edible = !p.dead && p.canEat(rival),
         danger = rival.canEat(p)
-      const label = (edible ? '+ ' : danger ? '! ' : '') + rival.name
+      if (edible && !badges.includes(rival)) continue
+      const label = (danger ? '! ' : '') + rival.name
       c.save()
       c.translate(rival.x, rival.y - rival.radius * 1.2 - 17 / z)
       c.scale(1 / z, 1 / z)
       c.font = '600 15px "Fredoka Variable", sans-serif'
       c.textAlign = 'center'
+      if (edible) {
+        mealBadge(c, rival.name, rival.radius * z < 8 || w < 500)
+        c.restore()
+        continue
+      }
       c.lineWidth = 4
       c.lineJoin = 'round'
       const x = champion ? 13 : 0
       c.strokeStyle = '#050e29'
       c.strokeText(label, x, 5)
-      c.fillStyle = edible ? '#bdff55' : danger ? '#ff7181' : champion ? '#ffdf5a' : '#e1ebff'
+      c.fillStyle = danger ? '#ff7181' : champion ? '#ffdf5a' : '#e1ebff'
       c.fillText(label, x, 5)
       if (champion) crown(c, -c.measureText(label).width / 2 - 11, 0, 20)
       c.restore()
@@ -327,14 +365,14 @@ export class Renderer {
     c.globalAlpha = 0.66
     for (const s of world.snakes) {
       c.fillStyle = palette[s.color][2]
-      for (let i = 0; i < s.path.length; i += 7) {
+      for (let i = 0; i < s.path.length; i += Math.max(7, Math.floor(range / (size * 6)))) {
         const point = s.path[i]
         c.fillRect(local(point.x, p.x) - 0.8, local(point.y, p.y) - 0.8, 1.6, 1.6)
       }
     }
     c.globalAlpha = 1
     for (const s of world.snakes) {
-      c.fillStyle = s === p ? '#fff' : palette[s.color][2]
+      c.fillStyle = s === p ? '#fff' : p.canEat(s) ? edibleColor : palette[s.color][2]
       c.beginPath()
       c.arc(local(s.x, p.x), local(s.y, p.y), s === p ? 3.8 : 1.8, 0, tau)
       c.fill()

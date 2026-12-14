@@ -54,18 +54,25 @@ export function taper(fraction) {
   return Math.min(1, Math.sqrt(fraction * 3.15)) * (0.86 + 0.14 * Math.min(1, fraction * 1.6))
 }
 
+// Share the same zoom curve with movement, independent of screen size.
+function zoomFactor(length) {
+  return Math.min((SIZE + 160) / 790, (1 + Math.max(0, length - 300) / 640) ** 0.39)
+}
+
 export function cameraScale(snake, w, h) {
-  const base = Math.min(w, h) < 600 ? Math.min(w, h) / 510 : Math.min(w, h) / 790
-  // Keep a useful steering radius even when the whole field fits.
-  const far = Math.min(w, h) / (SIZE + 160)
-  return Math.max(far, base / (1 + Math.max(0, snake.length - 300) / 640) ** 0.39)
+  const side = Math.min(w, h)
+  const base = side / (side < 600 ? 510 : 790)
+  return Math.max(side / (SIZE + 160), base / zoomFactor(snake.length))
 }
 
 export class Snake {
-  constructor(x, y, angle, color, score = 0) {
+  constructor(x, y, angle, color, score = 0, initialTrail = Infinity) {
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
-    this.speed = 158
+    this.pace = this.targetPace
+    this.speed = 158 * this.pace
+    this.dashUntil = 0
+    this.nextDash = 0
     this.boost = false
     this.dead = false
     this.effects = { magnet: 0, double: 0, ghost: 0 }
@@ -73,7 +80,7 @@ export class Snake {
     this.magnetMultiplier = 0
     this.think = rand(0, 0.14)
     this.path = []
-    for (let i = Math.floor(this.length / SPACE); i >= 0; i--) {
+    for (let i = Math.floor(Math.min(initialTrail, this.length) / SPACE); i >= 0; i--) {
       this.path.push({ x: x - i * SPACE * Math.cos(angle), y: y - i * SPACE * Math.sin(angle) })
     }
     this.updateBounds()
@@ -101,6 +108,11 @@ export class Snake {
   get length() {
     return 185 + this.score * 5
   }
+  get targetPace() {
+    // Keep the starting speed, then add up to 12% as the snake matures.
+    return zoomFactor(this.length) * (1 + (0.12 * this.score) / (this.score + 350))
+  }
+
   get radius() {
     return 15 + 1.65 * (Math.sqrt(this.score + 9) - 3)
   }
@@ -123,23 +135,26 @@ export class Snake {
     }
     if (!this.effects.double) this.growthMultiplier = 1
     if (!this.effects.magnet) this.magnetMultiplier = 0
+    this.pace += (this.targetPace - this.pace) * (1 - Math.exp(-3 * dt))
     const turn = dt * Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
     this.angle += Math.max(-turn, Math.min(turn, difference(this.target, this.angle)))
-    this.speed += ((this.boost ? 324 : 158) - this.speed) * (1 - Math.exp(-16 * dt))
+    this.speed += ((this.boost ? 324 : 158) * this.pace - this.speed) * (1 - Math.exp(-16 * dt))
     this.x += this.speed * dt * Math.cos(this.angle)
     this.y += this.speed * dt * Math.sin(this.angle)
 
     // Sample the actual trail by distance, independent of boost and refresh rate.
     const last = this.path.at(-1)
     const d = Math.sqrt(dist2(this, last))
-    if (d >= SPACE) {
-      this.path.push({
-        x: last.x + ((this.x - last.x) * SPACE) / d,
-        y: last.y + ((this.y - last.y) * SPACE) / d,
-      })
-      if (this.path.length > this.length / SPACE + 1) this.path.shift()
-      this.updateBounds()
+    if (d < SPACE) return
+    // A boosted giant can travel several sample intervals in a single tick.
+    const dx = (this.x - last.x) / d,
+      dy = (this.y - last.y) / d
+    for (let distance = SPACE; distance <= d; distance += SPACE) {
+      this.path.push({ x: last.x + dx * distance, y: last.y + dy * distance })
     }
+    const extra = this.path.length - Math.floor(this.length / SPACE) - 1
+    if (extra > 0) this.path.splice(0, extra)
+    this.updateBounds()
   }
 
   canEat(other) {
@@ -178,7 +193,7 @@ export class World {
     this.rivalColors = colors.filter((c) => c !== color)
     if (!populate) return
     for (let i = 0; i < 43200; i++) this.scatter()
-    for (let i = 0; i < 864; i++) this.scatter(pick(Object.keys(POWERS)))
+    for (let i = 0; i < 360; i++) this.scatter(pick(Object.keys(POWERS)))
     for (let i = 1; i <= 6; i++) {
       this.food.add({ x: SIZE / 2 + i * 40, y: SIZE / 2 - i * 9, color: i % 6, value: 1 })
     }
@@ -211,18 +226,25 @@ export class World {
   }
 
   spawn() {
-    // Maintain encounters as the player crosses the large arena.
+    const p = this.player
+    // Some replacements can challenge an established player. Start their
+    // trails offscreen and let them extend naturally as they enter the arena.
+    const challenger = p.score >= 90 && this.time > 4 && Math.random() < 0.42
+    const score = Math.floor(challenger ? rand(0.56, 0.95) * p.score : rand(0, 50))
+    const margin = 445 + 1.65 * Math.sqrt(score)
+    const minDistance = Math.max(750, this.viewRadius || 0)
+    const range = Math.max(2180, minDistance * 1.32)
     const around = (axis) =>
-      rand(Math.max(445, this.player[axis] - 2180), Math.min(SIZE - 445, this.player[axis] + 2180))
+      rand(Math.max(margin, p[axis] - range), Math.min(SIZE - margin, p[axis] + range))
     for (let i = 0; i < 32; i++) {
-      const s = new Snake(
-        around('x'),
-        around('y'),
-        rand(0, 6.28),
-        pick(this.rivalColors),
-        Math.floor(rand(0, 50)),
+      const x = around('x'),
+        y = around('y')
+      const angle = challenger ? Math.atan2(p.y - y, p.x - x) + rand(-0.4, 0.4) : rand(0, 6.28)
+      const s = new Snake(x, y, angle, pick(this.rivalColors), score, 425)
+      if (
+        dist2(p, s) < minDistance ** 2 ||
+        s.path.some((pt) => dist2(p, pt) < Math.max(600, minDistance - 150) ** 2)
       )
-      if (dist2(this.player, s) < 750 ** 2 || s.path.some((p) => dist2(this.player, p) < 600 ** 2))
         continue
       if (this.snakes.some((o) => s.hits(o, s, 110) || o.hits(s, o, 100))) continue
       s.name = names.find((name) => !this.snakes.some((o) => o.name === name))
@@ -253,13 +275,43 @@ export class World {
         target = heading(s, other)
       }
     }
+    // Give the player a short opening, then predict their path. A rival
+    // too small to block safely flees instead of becoming an easy meal.
+    const p = this.player
+    const distance = Math.sqrt(dist2(s, p))
+    const pressure = Math.min(1, this.time / 75 + p.score / 500)
+    let maneuver = false
+    if (
+      this.time >= 3 &&
+      !p.effects.ghost &&
+      !s.effects.ghost &&
+      distance < (400 + pressure * 310) * Math.max(s.pace, p.pace)
+    ) {
+      const bearing = heading(s, p)
+      const ahead = Math.cos(bearing + Math.PI - p.angle)
+      if (p.canEat(s)) {
+        if (ahead > 0 && distance < Math.max(210, p.speed * 0.82)) {
+          target = bearing + Math.PI
+          maneuver = true
+        }
+      } else if (s.canEat(p) || ahead > -0.25) {
+        // Predators aim for contact. Peers try to cross the player's route.
+        const lead = s.canEat(p) ? Math.min(0.55, distance / (2 * s.speed)) : 0.85 - 0.25 * pressure
+        target = heading(s, {
+          x: p.x + Math.cos(p.angle) * p.speed * lead,
+          y: p.y + Math.sin(p.angle) * p.speed * lead,
+        })
+        maneuver = true
+      }
+    }
     let safest = -Infinity
+    const look = Math.max(86, s.speed * 0.38, s.radius * 2.5)
     for (const delta of [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
       const a = s.angle + delta
-      const probe = { x: s.x + Math.cos(a) * 86, y: s.y + Math.sin(a) * 86 }
+      const probe = { x: s.x + Math.cos(a) * look, y: s.y + Math.sin(a) * look }
       let score = -Math.abs(difference(a, target)) - 0.24 * Math.abs(delta)
       const edge = Math.min(probe.x, probe.y, SIZE - probe.x, SIZE - probe.y)
-      if (edge < 55) score -= 4 + (55 - edge) * 0.1
+      if (edge < s.radius + 32) score -= 4 + (s.radius + 32 - edge) * 0.1
       if (!s.effects.ghost && this.snakes.some((o) => s !== o && s.hits(o, probe, 22) && !s.canEat(o)))
         score -= 8
       if (score > safest) {
@@ -268,7 +320,12 @@ export class World {
       }
     }
     if (Math.abs(difference(s.target, target)) < 0.29) s.target = target
-    s.boost = safest > -0.4 && (s.boost ? Math.random() < 0.76 : Math.random() < 0.027)
+    const aligned = safest > -0.5 && Math.abs(difference(s.target, s.angle)) < 0.64
+    if (aligned && this.time >= s.nextDash && (maneuver || Math.random() < 0.035)) {
+      s.dashUntil = this.time + rand(0.32, 0.58)
+      s.nextDash = this.time + rand(1.7, 2.45) - pressure * 0.62
+    }
+    s.boost = aligned && this.time < s.dashUntil
   }
 
   eat(s) {
@@ -278,7 +335,9 @@ export class World {
     let nutrition = 0
     for (const f of this.food.near(s, range)) {
       const d = dist2(s, f)
-      if (d > (reach + (f.power ? 11 : 0)) ** 2) {
+      // Giants still have to aim their snout to chain powers.
+      const pickup = f.power ? Math.min(reach + 11, 50) : reach
+      if (d > pickup ** 2) {
         if (magnet && !f.power && d < (185 * magnet) ** 2) {
           const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
           this.food.pull(f, s, t)
@@ -302,10 +361,36 @@ export class World {
     // A bite awards one third of the trail's usual food directly.
     const gain = hunter ? Math.ceil(s.path.length / 3) * hunter.growthMultiplier : 0
     if (hunter) hunter.score += gain
-    for (let i = 0; i < s.path.length; i += 3) {
-      this.food.add({ ...s.path[i], value: hunter ? 2 : 3, color: s.color, expires: this.time + 36 })
-    }
+    this.dropFood(s, hunter ? 2 : 3)
     this.events.push({ type: 'death', snake: s, hunter, gain })
+  }
+
+  dropFood(s, value) {
+    // Distribute the same food budget along the actual bends of the body.
+    // Large snakes get ever denser piles, with the outer pellets spiralling
+    // around each anchor instead of landing on top of one another.
+    const count = Math.ceil(s.path.length / 3)
+    const perPile = s.score < 100 ? 1 : Math.min(30, Math.floor(s.radius / 3))
+    const piles = Math.max(1, Math.round(count / perPile))
+    const size = perPile === 1 ? 8.5 : Math.min(17, 8 + s.radius * 0.09)
+    const inside = (n) => Math.max(size, Math.min(SIZE - size, n))
+    for (let i = 0; i < piles; i++) {
+      const start = Math.round((i * count) / piles)
+      const end = Math.round(((i + 1) * count) / piles)
+      const anchor = s.path[Math.floor((start + end - 1) * 1.5)]
+      for (let j = 0; j < end - start; j++) {
+        const angle = j * 2.399963 + i
+        const offset = size * 1.08 * Math.sqrt(j)
+        this.food.add({
+          x: inside(anchor.x + Math.cos(angle) * offset),
+          y: inside(anchor.y + Math.sin(angle) * offset),
+          size,
+          value,
+          color: s.color,
+          expires: this.time + 36,
+        })
+      }
+    }
   }
 
   step() {
@@ -314,7 +399,7 @@ export class World {
     for (const s of this.snakes) {
       if (s !== this.player && (s.think -= STEP) <= 0) {
         this.steer(s)
-        s.think = rand(0.095, 0.16)
+        s.think = rand(0.08, 0.14) / Math.min(2, s.pace)
       }
       s.move(STEP)
     }
@@ -356,7 +441,7 @@ export class World {
       this.food.expire(this.time)
       for (let i = this.snakes.length - 1; i >= 0; i--) {
         const s = this.snakes[i]
-        const cutoff = Math.max(3150, this.viewRadius || 0) ** 2
+        const cutoff = Math.max(3150, (this.viewRadius || 0) * 2) ** 2
         if (
           s !== this.player &&
           dist2(this.player, s) > cutoff &&

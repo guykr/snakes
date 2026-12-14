@@ -12,17 +12,21 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 | Mouse | Point where you want to go | Hold a mouse button |
 | Touch | Drag anywhere | Hold a second finger down |
 
-Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. Defeated snakes leave food along their trails for 36 seconds.
+Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. Defeated snakes leave food along their trails for 36 seconds. At 100 points and above, the trail becomes a series of large food piles.
 
-The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. A green + marks edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
+The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. Lime outlines and EAT badges mark edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
 
-Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
+The field starts with 360 scattered power-ups and one on your opening path. Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
 
 - Magnet adds 9 seconds. Repeated pickups multiply pull speed and range by 1.5 each, up to 2.25× the original magnet.
 - Double growth adds 10 seconds. The multiplier rises from 2× to 4× to 8× and applies to food, trails, and bites.
 - Ghost adds 6 seconds of safe passage through rivals. The border remains lethal.
 
-The camera pulls back as your snake grows longer and thicker. The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
+The camera pulls back as your snake grows longer and thicker. Cruise and boost speed scale with zoom, with a gradual bonus of up to 12%. Aim your head at power-ups even when your snake is very thick.
+
+After the first three seconds, rivals anticipate your route and dash across it. Smaller rivals try to evade you. Once you have 90 points, some new rivals start closer to your size.
+
+The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
 
 ## Development
 
