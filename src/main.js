@@ -1,6 +1,6 @@
 import '@fontsource-variable/fredoka'
 import './style.css'
-import { unlock, play } from './audio.js'
+import { unlock, play, setBoost, setMuted } from './audio.js'
 import { Renderer } from './render.js'
 import { palette, powers, powerIcon } from './art.js'
 import { World, STEP, BONUS_SCORE, REVIVE_SECONDS } from './world.js'
@@ -72,6 +72,7 @@ function audioIcon() {
 $('sound').onclick = () => {
   muted = !muted
   if (!muted) unlock()
+  setMuted(muted)
   sound('choose')
   save('mute', muted)
   audioIcon()
@@ -104,6 +105,7 @@ $('help').onclick = () => $('guide').showModal()
 $('okay').onclick = () => $('guide').close()
 
 function clearControls() {
+  setBoost(false)
   keys.clear()
   fingers.clear()
   steering = mouse = null
@@ -183,7 +185,7 @@ $('continue').onclick = () => {
   renderer.drains = []
   renderer.zoom = null
   show('playing')
-  sound('start')
+  sound('revive')
   document.activeElement.blur()
 }
 $('again').onclick = () => (state === 'paused' ? show('playing') : start())
@@ -294,6 +296,7 @@ function controls(p) {
     if (x * x + y * y > 144) p.target = Math.atan2(y, x)
   }
   p.boost = keys.has('Space') || mouseDown || fingers.size > 1
+  setBoost(p.boost && !muted)
 }
 
 function updateBonus() {
@@ -306,7 +309,7 @@ function updateBonus() {
     : 'Second Chance · ' + progress + '/' + BONUS_SCORE
   if (world.hasContinue) {
     $('bonus').classList.add('ready')
-    sound('power')
+    sound('bonus')
   }
 }
 
@@ -339,7 +342,7 @@ function feedback() {
       continue
     }
     if (type === 'eat') {
-      sound(food.power ? 'power' : 'eat')
+      sound(food.power || 'eat')
       renderer.burst(
         food.x,
         food.y,
@@ -352,7 +355,7 @@ function feedback() {
         biteColor = '#bbff49'
         biteText = 'Ate ' + snake.name + '  +' + gain
         biteUntil = world.time + 1.75
-        sound('power')
+        sound('bite')
         $('score').textContent = p.score
       }
       renderer.burst(snake.x, snake.y, snake.color, 30)

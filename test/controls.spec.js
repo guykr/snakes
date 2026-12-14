@@ -183,3 +183,38 @@ test('Ghost highlights targets and Space drains them without killing them', asyn
   await page.keyboard.up('Space')
   expect(await page.evaluate(() => window.round.snakes.length)).toBe(2)
 })
+
+test('boost audio follows release, mute, pause and death without layering loops', async ({ page }) => {
+  await page.evaluate(() => {
+    // Count live loops while allowing real Web Audio playback and scheduled stops.
+    window.loops = 0
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) {
+        window.loops++
+        this.onended = () => window.loops--
+      }
+      return start.apply(this, args)
+    }
+  })
+  const loops = () => page.evaluate(() => window.loops)
+  await page.locator('#start').click()
+  await page.keyboard.down('Space')
+  await expect.poll(loops).toBe(1)
+  await page.keyboard.up('Space')
+  await expect.poll(loops).toBe(0)
+  await page.keyboard.down('Space')
+  await expect.poll(loops).toBe(1)
+  await page.locator('#sound').click()
+  await expect.poll(loops).toBe(0)
+  await page.locator('#sound').click()
+  await expect.poll(loops).toBe(1)
+  await page.keyboard.press('Escape')
+  await expect.poll(loops).toBe(0)
+  await page.keyboard.up('Space')
+  await page.locator('#again').click()
+  await page.keyboard.down('Space')
+  await expect.poll(loops).toBe(1)
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect.poll(loops).toBe(0)
+})
