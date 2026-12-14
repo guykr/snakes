@@ -1,0 +1,303 @@
+import '@fontsource-variable/fredoka'
+import './style.css'
+import { unlock, play } from './audio.js'
+import { Renderer } from './render.js'
+import { palette, powers, powerIcon } from './art.js'
+import { World, STEP } from './world.js'
+
+const $ = (id) => document.getElementById(id)
+const renderer = new Renderer($('field'))
+window.addEventListener('resize', () => renderer.resize())
+let color = 0
+function select(i) {
+  color = (i + palette.length) % palette.length
+  for (const [j, b] of [...$('colors').children].entries()) b.setAttribute('aria-pressed', color === j)
+}
+palette.forEach(([name, light, bright, base, dark], i) => {
+  const b = document.createElement('button')
+  b.ariaLabel = name
+  b.style.cssText = '--light:' + light + ';--bright:' + bright + ';--base:' + base + ';--dark:' + dark
+  b.onclick = () => select(i)
+  $('colors').append(b)
+})
+$('next').onclick = () => select(color + 1)
+$('prev').onclick = () => select(color - 1)
+
+const save = (key, value) => {
+  try {
+    localStorage.setItem('rush-' + key, value)
+  } catch {}
+}
+const read = (key) => {
+  try {
+    return localStorage.getItem('rush-' + key)
+  } catch {
+    return null
+  }
+}
+let muted = read('mute') === 'true'
+let best = Number(read('best')) || 0
+let state = 'menu',
+  world,
+  previous = 0,
+  accumulator = 0,
+  deathTime = 0
+let lastEffects = ''
+const keys = new Set(),
+  fingers = new Map()
+let steering = null,
+  mouseDown = false,
+  mouse = null
+const sound = (type) => {
+  if (!muted) play(type)
+}
+
+function audioIcon() {
+  $('sound').ariaLabel = muted ? 'Unmute' : 'Mute'
+  $('sound')
+    .querySelector('use')
+    .setAttribute('href', muted ? '#quiet' : '#loud')
+}
+$('sound').onclick = () => {
+  muted = !muted
+  if (!muted) unlock()
+  sound('choose')
+  save('mute', muted)
+  audioIcon()
+}
+audioIcon()
+$('best').textContent = best
+select(Number(read('color')) || 0)
+
+for (const [key, [name, i]] of Object.entries(powers)) {
+  const item = document.createElement('div')
+  const icon = document.createElement('canvas')
+  icon.width = icon.height = 120
+  powerIcon(icon.getContext('2d'), key, 60, 60, 33, 0)
+  const description = {
+    magnet: 'Attract food for 9s',
+    double: 'Grow twice as fast for 10s',
+    ghost: 'Pass through rivals for 6s',
+  }[key]
+  item.innerHTML =
+    '<span><b style="color:' + palette[i][1] + '">' + name + '</b><br>' + description + '</span>'
+  item.prepend(icon)
+  $('powerList').append(item)
+}
+$('help').onclick = () => $('guide').showModal()
+$('okay').onclick = () => $('guide').close()
+
+function clearControls() {
+  keys.clear()
+  fingers.clear()
+  steering = mouse = null
+  mouseDown = false
+  $('stick').hidden = true
+}
+
+function show(mode) {
+  state = mode
+  const menu = mode === 'menu'
+  $('menu').hidden = !menu
+  $('help').hidden = !menu
+  $('pause').hidden = menu
+  $('current').hidden = menu
+  $('effects').hidden = menu
+  $('field').style.cursor = menu ? 'default' : 'crosshair'
+  $('finish').close()
+  clearControls()
+  accumulator = 0
+}
+
+function start() {
+  if (!muted) unlock()
+  sound('start')
+  save('color', color)
+  world = new World(color)
+  renderer.zoom = null
+  renderer.particles = []
+  renderer.head = null
+  $('score').textContent = '0'
+  show('playing')
+  document.activeElement.blur()
+}
+
+function finish(paused) {
+  show(paused ? 'paused' : 'over')
+  const score = world.player.score
+  const record = score > best
+  if (!paused && record) {
+    best = score
+    $('best').textContent = score
+    save('best', best)
+  }
+  $('title').textContent = paused ? 'Paused' : record ? 'New best!' : 'Game over'
+  $('reason').textContent = paused ? 'Ready when you are' : world.reason
+  $('summary').innerHTML = '<span>Score<b>' + score + '</b></span><span>Best<b>' + best + '</b></span>'
+  $('again').textContent = paused ? 'Resume' : 'Play again'
+  $('finish').showModal()
+}
+function pause() {
+  if (state === 'playing') finish(true)
+}
+$('start').onclick = start
+$('pause').onclick = pause
+$('again').onclick = () => (state === 'paused' ? show('playing') : start())
+$('home').onclick = () => show('menu')
+$('finish').oncancel = (e) => {
+  e.preventDefault()
+  show(state === 'paused' ? 'playing' : 'menu')
+}
+window.addEventListener('blur', pause)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause()
+})
+
+const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS']
+window.addEventListener('keydown', (e) => {
+  if ($('guide').open || $('finish').open) return
+  if (state === 'menu') {
+    if (e.code === 'ArrowLeft') select(color - 1)
+    if (e.code === 'ArrowRight') select(color + 1)
+    if (
+      (e.code === 'Enter' || e.code === 'Space') &&
+      document.activeElement === document.body &&
+      !e.repeat
+    ) {
+      e.preventDefault()
+      start()
+    }
+    return
+  }
+  if (state !== 'playing') return
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    e.preventDefault()
+    pause()
+    return
+  }
+  if (directions.includes(e.code) || e.code === 'Space') {
+    e.preventDefault()
+    keys.add(e.code)
+    if (e.code !== 'Space') mouse = null
+  }
+})
+window.addEventListener('keyup', (e) => keys.delete(e.code))
+
+const field = $('field')
+field.oncontextmenu = (e) => e.preventDefault()
+field.onpointerdown = (e) => {
+  if (state !== 'playing') return
+  field.setPointerCapture(e.pointerId)
+  if (e.pointerType === 'mouse') {
+    mouseDown = true
+    mouse = { x: e.clientX, y: e.clientY }
+    return
+  }
+  mouse = null
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (steering === null) {
+    steering = e.pointerId
+    $('stick').hidden = false
+    moveStick(e)
+  }
+}
+
+function moveStick(e) {
+  const origin = fingers.get(steering)
+  let dx = e.clientX - origin.x,
+    dy = e.clientY - origin.y
+  const d = Math.hypot(dx, dy)
+  if (d > 5) world.player.target = Math.atan2(dy, dx)
+  if (d > 40) {
+    dx *= 40 / d
+    dy *= 40 / d
+    origin.x = e.clientX - dx
+    origin.y = e.clientY - dy
+  }
+  $('stick').style.left = origin.x + 'px'
+  $('stick').style.top = origin.y + 'px'
+  $('stick').firstElementChild.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'
+}
+
+field.onpointermove = (e) => {
+  if (state !== 'playing') return
+  if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }
+  else if (e.pointerId === steering) moveStick(e)
+}
+field.onlostpointercapture =
+  field.onpointerup =
+  field.onpointercancel =
+    (e) => {
+      if (e.pointerType === 'mouse') mouseDown = false
+      fingers.delete(e.pointerId)
+      if (e.pointerId === steering) {
+        steering = null
+        $('stick').hidden = true
+      }
+    }
+
+function controls(p) {
+  const held = (a, b) => Number(keys.has(a) || keys.has(b))
+  const dx = held('ArrowRight', 'KeyD') - held('ArrowLeft', 'KeyA')
+  const dy = held('ArrowDown', 'KeyS') - held('ArrowUp', 'KeyW')
+  if (dx || dy) p.target = Math.atan2(dy, dx)
+  else if (mouse && renderer.head) {
+    const x = mouse.x - renderer.head.x,
+      y = mouse.y - renderer.head.y
+    if (x * x + y * y > 144) p.target = Math.atan2(y, x)
+  }
+  p.boost = keys.has('Space') || mouseDown || fingers.size > 1
+}
+
+function feedback() {
+  const p = world.player
+  for (const { type, food, snake } of world.events) {
+    if (type === 'eat') {
+      sound(food.power ? 'power' : 'eat')
+      renderer.burst(
+        food.x,
+        food.y,
+        food.power ? powers[food.power][1] : food.color,
+        food.power ? 28 : 6,
+      )
+      $('score').textContent = p.score
+    } else {
+      renderer.burst(snake.x, snake.y, snake.color, 30)
+      if (snake === p) {
+        sound('death')
+        deathTime = 0.68
+        show('dying')
+      }
+    }
+  }
+  world.events.length = 0
+  let html = ''
+  for (const [key, [name, i]] of Object.entries(powers)) {
+    if (p.effects[key] > 0)
+      html +=
+        '<div style="color:' + palette[i][1] + '">' + name + ' ' + Math.ceil(p.effects[key]) + 's</div>'
+  }
+  if (html !== lastEffects) $('effects').innerHTML = lastEffects = html
+}
+
+function frame(now) {
+  const dt = Math.min(0.08, (now - previous) / 1000)
+  previous = now
+  if (state === 'playing' || state === 'menu') renderer.adjustQuality(dt)
+  if (state === 'menu') renderer.menu(now / 1000, color)
+  else if (state === 'playing') {
+    controls(world.player)
+    accumulator += dt
+    while (accumulator >= STEP && !world.player.dead) {
+      world.step()
+      accumulator -= STEP
+    }
+    feedback()
+    renderer.game(world, dt)
+  } else if (state === 'dying') {
+    renderer.game(world, dt)
+    if ((deathTime -= dt) <= 0) finish(false)
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)

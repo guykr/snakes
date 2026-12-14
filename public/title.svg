@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-15 0 1080 206">
+ <defs>
+  <linearGradient id="ice" x2="0" y2="1">
+   <stop stop-color="#fff"/><stop offset=".48" stop-color="#fff"/><stop offset=".5" stop-color="#eafaff"/><stop offset="1" stop-color="#95e4ff"/>
+  </linearGradient>
+  <linearGradient id="lime" x2="0" y2="1">
+   <stop stop-color="#f3ff72"/><stop offset=".48" stop-color="#ccff38"/><stop offset=".5" stop-color="#b5fc1b"/><stop offset="1" stop-color="#76e608"/>
+  </linearGradient>
+  <path id="s" d="M81 6Q70 0 45 0Q1 0 1 34Q1 57 31 64L45 68Q54 70 54 76Q54 89 7 78L2 101Q12 108 39 108Q85 108 85 73Q85 50 56 43L40 39Q28 36 33 29Q39 21 76 29Z"/>
+  <g id="snake">
+   <use xlink:href="#s"/>
+   <path d="M94 105V3H124L155 55V3H183V105H153L122 54V105Z"/>
+   <path fill-rule="evenodd" d="M189 105L220 3H263L294 105H261L257 87H225L220 105ZM230 65H251L241 27Z"/>
+   <path d="M301 105V3H332V44H337L360 3H394L361 52L395 105H359L337 64H332V105Z"/>
+   <path d="M402 3H476V27H432V43H471V65H432V81H477V105H402Z"/>
+  </g>
+  <g id="rush" transform="translate(504)">
+   <path fill-rule="evenodd" d="M0 105V3H47Q87 3 87 36Q87 58 68 66L93 105H58L39 72H31V105ZM31 50H43Q57 50 57 37Q57 25 43 25H31Z"/>
+   <path d="M97 3H128V64Q128 83 144 83Q159 83 159 64V3H190V65Q190 108 144 108Q97 108 97 65Z"/>
+   <use xlink:href="#s" x="198"/>
+   <path d="M293 3H324V41H355V3H386V105H355V66H324V105H293Z"/>
+  </g>
+  <g id="name"><use xlink:href="#snake"/><use xlink:href="#rush"/></g>
+ </defs>
+ <g transform="translate(82 56) rotate(-3 445 54) skewX(-11)" stroke-linejoin="round">
+  <g fill="#021630" stroke="#021630" stroke-width="29"><use xlink:href="#name" y="18"/><use xlink:href="#name"/></g>
+  <g stroke-width="4">
+   <use xlink:href="#snake" y="14" fill="#0865b9" stroke="#0865b9"/>
+   <use xlink:href="#rush" y="14" fill="#248b27" stroke="#248b27"/>
+   <use xlink:href="#snake" y="7" fill="#27bafa" stroke="#27bafa"/>
+   <use xlink:href="#rush" y="7" fill="#50c811" stroke="#50c811"/>
+   <use xlink:href="#snake" fill="url(#ice)" stroke="url(#ice)"/>
+   <use xlink:href="#rush" fill="url(#lime)" stroke="url(#lime)"/>
+  </g>
+  <g fill="#0ff1ff"><path d="M-17 37H-68L-19 46ZM-21 57H-79L-20 66Z"/></g>
+  <path fill="#c7ff39" d="M909 37H961L909 46ZM909 57H973L909 66Z"/>
+ </g>
+</svg>

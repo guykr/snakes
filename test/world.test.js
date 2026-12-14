@@ -1,0 +1,151 @@
+import { FoodGrid } from '../src/food.js'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Snake, World, STEP, SIZE, cameraScale, POWERS } from '../src/world.js'
+
+function empty() {
+  return new World(0, false)
+}
+
+test('body contact kills only the colliding head and drops food along the path', () => {
+  const w = empty(),
+    p = w.player
+  const rival = new Snake(p.x, p.y + 115, Math.PI / 2, 3)
+  w.snakes.push(rival)
+  w.step()
+  assert.ok(p.dead)
+  assert.equal(rival.dead, false)
+  assert.equal(w.food.drops.size, Math.ceil(p.path.length / 3))
+  Array.from(w.food.drops).forEach((f, i) => {
+    assert.equal(f.x, p.path[i * 3].x)
+    assert.equal(f.y, p.path[i * 3].y)
+    assert.equal(f.value, 3)
+  })
+})
+
+test('head-on collisions kill both snakes simultaneously and larger snakes drop more', () => {
+  const w = empty(),
+    p = w.player
+  const big = new Snake(p.x + 25, p.y, Math.PI, 2, 100)
+  w.snakes.push(big)
+  w.step()
+  assert.equal(w.snakes.length, 0)
+  assert.ok(
+    Array.from(w.food.drops).filter((f) => f.color === 2).length >
+      Array.from(w.food.drops).filter((f) => f.color === 0).length,
+  )
+})
+
+test('all borders are lethal, including when ghosted', () => {
+  for (const [x, y] of [
+    [12, 600],
+    [SIZE - 12, 600],
+    [600, 12],
+    [600, SIZE - 12],
+  ]) {
+    const w = empty()
+    Object.assign(w.player, { x, y })
+    w.player.effects.ghost = 3
+    w.step()
+    assert.ok(w.player.dead)
+  }
+})
+
+test('ghost allows passing through a rival, own body is always safe', () => {
+  const w = empty(),
+    p = w.player
+  p.path[0] = { x: p.x, y: p.y }
+  w.step()
+  assert.equal(p.dead, false)
+  p.effects.ghost = STEP * 1.5
+  w.snakes.push(new Snake(p.x, p.y + 95, Math.PI / 2, 1))
+  w.step()
+  assert.equal(p.dead, false)
+  w.step()
+  assert.ok(p.dead)
+})
+
+test('powers start on pickup, stack, and expire; double applies to debris too', () => {
+  const w = empty(),
+    p = w.player
+  for (const power of Object.keys(POWERS)) {
+    w.food = new FoodGrid([{ x: p.x, y: p.y, power }])
+    w.step()
+    assert.equal(p.effects[power], POWERS[power])
+  }
+  const far = { x: p.x + 110, y: p.y, value: 1 }
+  w.food = new FoodGrid([{ x: p.x, y: p.y, value: 3, expires: 5 }, far])
+  const before = far.x
+  w.step()
+  assert.equal(p.score, 6)
+  assert.ok(far.x < before)
+  for (let i = 0; i < 1250; i++) p.move(STEP)
+  assert.deepEqual(Object.values(p.effects), [0, 0, 0])
+})
+
+test('growth extends the distance trail, zooms out and keeps growing beyond field scale', () => {
+  const w = empty(),
+    p = w.player
+  const initial = p.path.length,
+    scale = () => cameraScale(p, 1300, 800)
+  const start = scale(),
+    radius = p.radius
+  w.food = new FoodGrid(Array.from({ length: 100 }, () => ({ x: p.x, y: p.y, value: 1, expires: 8 })))
+  w.step()
+  assert.equal(p.score, 100)
+  assert.ok(p.radius > radius * 1.7)
+  assert.ok(p.radius * scale() > radius * start)
+  assert.ok(scale() < start)
+  for (let i = 0; i < 500; i++) p.move(STEP)
+  assert.ok(p.path.length > initial * 3)
+  p.score = 100000
+  const len = p.length
+  p.score++
+  assert.ok(p.length > len)
+  assert.ok(scale() > 0)
+})
+
+test('boost ramps up and releases, with fixed spacing and bounded turn rate', () => {
+  const p = new Snake(200, 200, 0, 1)
+  p.boost = true
+  p.target = Math.PI / 2
+  p.move(STEP)
+  assert.ok(p.angle > 0 && p.angle < 0.1)
+  for (let i = 0; i < 60; i++) p.move(STEP)
+  assert.ok(p.speed > 320)
+  p.boost = false
+  for (let i = 0; i < 60; i++) p.move(STEP)
+  assert.ok(p.speed < 159)
+  p.path
+    .slice(1)
+    .forEach((q, i) =>
+      assert.ok(Math.abs(Math.hypot(q.x - p.path[i].x, q.y - p.path[i].y) - 6) < 0.00001),
+    )
+})
+
+test('food remains reachable across grid boundaries and debris expires only once', () => {
+  const drop = { x: 199, y: 600, value: 3, expires: 36 }
+  const far = { x: SIZE - 42, y: 200, value: 1 }
+  const grid = new FoodGrid([drop, far])
+  const point = { x: 210, y: 600 }
+  assert.deepEqual(grid.near(point, 15), [drop])
+  grid.pull(drop, point, 0.5)
+  assert.ok(drop.x > 200)
+  assert.deepEqual(grid.near(point, 200), [drop])
+  assert.deepEqual(grid.near(point, 7), [drop])
+  grid.expire(36)
+  assert.deepEqual(grid.near(point, 200), [])
+  assert.deepEqual(grid.near(far, 15), [far])
+})
+
+test('rivals repopulate after crossing into a distant part of the arena', () => {
+  const w = new World()
+  assert.equal(SIZE, 22800)
+  const p = w.player
+  w.snakes[0] = w.player = new Snake(1450, SIZE - 1450, 0, p.color)
+  w.time = 0.999
+  w.step()
+  w.step()
+  assert.ok(w.snakes.length > 10)
+  assert.ok(w.food.near(w.player, 950).length > 50)
+})
