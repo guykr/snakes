@@ -145,11 +145,12 @@ test('boost freezes the heart meter until new points are earned at normal speed'
     w.food = new w.food.constructor()
     w.player.score = 99
   })
-  const feed = (value) => page.evaluate((value) => {
-    const w = window.round
-    const { x, y } = w.player
-    w.food.add({ x, y, value, color: 1, expires: 10 })
-  }, value)
+  const feed = (value) =>
+    page.evaluate((value) => {
+      const w = window.round
+      const { x, y } = w.player
+      w.food.add({ x, y, value, color: 1, expires: 10 })
+    }, value)
   const label = page.locator('#bonusLabel')
   await page.keyboard.down('Space')
   await expect(label).toHaveText('Meter paused · 99/100')
@@ -246,4 +247,35 @@ test('boost audio follows release, mute, pause and death without layering loops'
   await expect.poll(loops).toBe(1)
   await page.evaluate(() => (window.round.player.x = 1))
   await expect.poll(loops).toBe(0)
+})
+
+test('diving switches the layer indicator and crown while keeping the run', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    const p = w.player
+    p.score = 149
+    p.angle = p.target = 0
+    const lower = new p.constructor(p.x, p.y, Math.PI / 2, 2, 200)
+    lower.name = 'Flash'
+    lower.think = 5
+    w.snakes = [p, lower]
+    w.food = new w.food.constructor()
+    w.fields.set(2, new w.food.constructor())
+  })
+  await expect(page.locator('#layer')).toHaveText('Layer 1')
+  await expect(page.locator('#nextLayer')).toHaveText('↓ at 150')
+  await expect(page.locator('#leaderName')).toHaveText('You')
+  await page.evaluate(() => {
+    const w = window.round
+    const { x, y } = w.player
+    w.food.add({ x, y, value: 1, color: 1, expires: 20 })
+  })
+  await expect(page.locator('#layer')).toHaveText('Layer 2')
+  await expect(page.locator('#nextLayer')).toHaveText('↓ at 600')
+  await expect(page.locator('#leaderName')).toHaveText('Flash')
+  await expect(page.locator('#score')).toHaveText('150')
+  await expect(page.locator('#bonusLabel')).toHaveText('Second Chance ready')
+  await expect(page.locator('#finish')).toBeHidden()
 })

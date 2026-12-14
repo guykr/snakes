@@ -79,7 +79,7 @@
         <svg><use href="#trophy" /></svg>Best <b id="best">0</b>
       </div>
       <div class="stat" id="current" hidden>Score <b id="score">0</b></div>
-      <div id="leader" class="stat" hidden aria-label="Biggest snake">
+      <div id="leader" class="stat" hidden aria-label="Biggest snake in your layer">
         <svg viewBox="0 0 24 24"><path d="M1 5L7 10L12 2L17 10L23 5L20 18H4ZM4 20H20V22H4Z" /></svg>
         <span>Biggest</span><b id="leaderName"></b><strong id="leaderScore"></strong>
       </div>
@@ -129,6 +129,14 @@
         ><progress id="meter" aria-label="Second chance progress"></progress>
       </div>
     </div>
+    <div id="depth" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M1 7 12 1 23 7 12 13Z"/>
+        <path d="M2 12 12 17.5 22 12 M2 17 12 22.5 22 17" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <b id="layer" role="status"></b><span id="nextLayer"></span>
+    </div>
     <div id="effects"></div>
     <div id="stick" hidden><div></div></div>
     <dialog id="guide">
@@ -136,13 +144,15 @@
       <p>
         Eat pellets to grow. Avoid the border and rivals. Your tail is safe. At <b>3×</b> a rival’s
         length, bite anywhere on their body to eat them. A lime EAT badge marks prey. Red ! means they
-        can eat you. The crown marks the leader.
+        can eat you. The crown marks your layer's leader.
       </p>
       <p class="desktop">
         Steer with the arrow keys, WASD or your mouse. Hold two arrows to move diagonally. Hold Space or
         a mouse button to boost.
       </p>
       <p class="touch">Drag anywhere to steer. Hold a second finger down to boost.</p>
+      <p>Grow to dive deeper. Blue silhouettes swim below you. Only snakes and food in your
+        layer can touch you. A short ring protects you from snakes as you arrive.</p>
       <p id="bonusHint"></p>
       <div id="powerList"></div>
       <button class="primary" id="okay">Got it</button>

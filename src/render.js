@@ -1,7 +1,7 @@
 import { TILE } from './food.js'
 import { paintSky } from './sky.js'
-import { drainColor, edibleColor, snakeArt, pellet, powerIcon, palette } from './art.js'
-import { SIZE, cameraScale } from './world.js'
+import { drainColor, edibleColor, deepSnake, snakeArt, pellet, powerIcon, palette } from './art.js'
+import { SIZE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
@@ -129,7 +129,8 @@ export class Renderer {
   }
 
   resize() {
-    const w = window.innerWidth, h = window.innerHeight
+    const w = window.innerWidth,
+      h = window.innerHeight
     const dpr = (this.dpr = Math.min(2, devicePixelRatio, Math.sqrt(this.pixelLimit / (w * h))))
     this.canvas.width = Math.round(w * dpr)
     this.canvas.height = Math.round(h * dpr)
@@ -408,10 +409,26 @@ export class Renderer {
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
     world.viewRadius = Math.hypot(w, h) / (2 * z) + 200
-    this.drawFood(world.food, x, y, z, t)
     const view = { left: left / z, top: top / z, right: (left + w) / z, bottom: (top + h) / z }
+    const below = world.snakes.filter((s) => s.layer > p.layer).sort((a, b) => b.layer - a.layer)
+    for (const s of below) {
+      const depth = s.layer - p.layer
+      deepSnake(c, s, view, z, depth)
+      if (visible(s, 0) && depth === 1) {
+        c.save()
+        c.translate(s.x, s.y - s.radius * 1.15 - 12 / z)
+        c.scale(1 / z, 1 / z)
+        c.textAlign = 'center'
+        c.font = '600 13px "Fredoka Variable", sans-serif'
+        c.fillStyle = '#93b6ed'
+        c.fillText('↓ Layer ' + s.layer, 0, 0)
+        c.restore()
+      }
+    }
+    this.drawFood(world.food, x, y, z, t)
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
+      if (s.layer !== p.layer) continue
       const pad = s.radius * 3
       if (
         s.maxX >= view.left - pad &&
@@ -420,9 +437,24 @@ export class Renderer {
         s.minY <= view.bottom + pad
       ) {
         const drain = p.canDrain(s)
-        const outline =
-          !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
+        const outline = !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
         snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor, view)
+        if (s.layerGrace) {
+          c.save()
+          c.globalAlpha = 0.9 * Math.min(1, s.layerGrace * 4)
+          c.strokeStyle = '#a4edff'
+          c.lineWidth = 2 / z
+          c.beginPath()
+          c.arc(
+            s.x,
+            s.y,
+            s.radius * 1.65 + 7 / z,
+            -Math.PI / 2,
+            -Math.PI / 2 + (tau * s.layerGrace) / LAYER_GRACE,
+          )
+          c.stroke()
+          c.restore()
+        }
       }
     }
     const leader = world.leader
@@ -433,7 +465,7 @@ export class Renderer {
       .sort((a, b) => distance(a) - distance(b))
       .slice(0, w < 500 ? 3 : 5)
     for (const rival of world.snakes) {
-      if (!visible(rival, 50)) continue
+      if (rival.layer !== p.layer || !visible(rival, 50)) continue
       const champion = rival === leader
       if (!champion && rival === p) continue
       const edible = !p.dead && p.canEat(rival),
@@ -500,6 +532,7 @@ export class Renderer {
     c.strokeRect(local(0, p.x), local(0, p.y), (size * SIZE) / range, (size * SIZE) / range)
     c.globalAlpha = 0.66
     for (const s of world.snakes) {
+      if (s.layer !== p.layer) continue
       c.fillStyle = palette[s.color][2]
       for (let i = 0; i < s.path.length; i += Math.max(7, Math.floor(range / (size * 6)))) {
         const point = s.path[i]
@@ -508,6 +541,7 @@ export class Renderer {
     }
     c.globalAlpha = 1
     for (const s of world.snakes) {
+      if (s.layer !== p.layer) continue
       c.fillStyle =
         s === p ? '#fff' : p.canDrain(s) ? drainColor : p.canEat(s) ? edibleColor : palette[s.color][2]
       c.beginPath()

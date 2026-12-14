@@ -1,7 +1,7 @@
 import { FoodGrid } from '../src/food.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Snake, World, STEP, SIZE, cameraScale, POWERS } from '../src/world.js'
+import { Snake, World, STEP, SIZE, cameraScale, POWERS, layerStart, LAYER_GRACE } from '../src/world.js'
 
 function empty() {
   return new World(0, false)
@@ -356,7 +356,7 @@ test('a rival cuts across the projected route then flees when edible', () => {
   w.steer(rival)
   assert.ok(Math.abs(rival.target - Math.PI / 2) < 0.2)
   assert.ok(rival.boost)
-  p.score = 300
+  p.score = 130
   rival.y = p.y - 10
   rival.angle = 0
   w.steer(rival)
@@ -365,6 +365,7 @@ test('a rival cuts across the projected route then flees when edible', () => {
 
 test('a big death clusters edible food around multiple points and preserves its value', () => {
   const w = empty()
+  w.player.score = 150
   const big = new Snake(7000, 7000, 0, 3, 500)
   w.kill(big, '')
   const drops = [...w.food.drops]
@@ -374,9 +375,9 @@ test('a big death clusters edible food around multiple points and preserves its 
   assert.ok(w.food.near(first, 80).length >= 12)
   assert.ok(drops.some((f) => f.x > first.x + 1900))
   assert.ok(drops.some((f) => Math.abs(f.y - first.y) > 20))
-  const eater = new Snake(first.x, first.y, 0, 1)
+  const eater = new Snake(first.x, first.y, 0, 1, 150)
   w.eat(eater)
-  assert.ok(eater.score > 0)
+  assert.ok(eater.score > 150)
   w.food.expire(36)
   assert.equal(w.food.drops.size, 0)
 })
@@ -489,11 +490,11 @@ test('Ghost Drain requires boost and steals once per rival across stacked Ghost 
   assert.ok(p.canDrain(rival))
 })
 
-test('boosting through several targets respects immunity, score floor, growth and theft cap', () => {
+test('boosting through several targets respects immunity, score floor and growth', () => {
   const w = empty(),
     p = w.player
   // The trails cross the ghost at different angles, with all heads clear.
-  const targets = [1, 500, 25, 0].map((score, i) => {
+  const targets = [1, 140, 25, 0].map((score, i) => {
     const angle = (i * Math.PI) / 4
     const distance = i === 1 ? 320 : 125
     const target = new Snake(
@@ -512,12 +513,12 @@ test('boosting through several targets respects immunity, score floor, growth an
   p.activate('double')
   p.boost = true
   w.step()
-  assert.equal(p.score, 102)
+  assert.equal(p.score, 58)
   assert.equal(p.bonusProgress, 0)
   assert.equal(w.hasContinue, false)
   assert.deepEqual(
     targets.map((s) => s.score),
-    [0, 450, 25, 0],
+    [0, 112, 25, 0],
   )
   assert.equal(p.drained.size, 2)
 })
@@ -544,7 +545,7 @@ test('a rival stealing points cannot revoke a banked heart or erase a peak score
 
 test('long trail skips match an exhaustive collision check, including taper and AI padding', () => {
   const body = new Snake(12000, 12000, 0, 2, 1800)
-  const probe = new Snake(0, 0, 0, 1)
+  const probe = new Snake(0, 0, 0, 1, 600)
   for (let i = 0; i < 800; i++) {
     body.target += 0.015
     body.move(STEP)
@@ -555,8 +556,7 @@ test('long trail skips match an exhaustive collision check, including taper and 
     for (let i = 0; i < body.path.length; i += 13) {
       const point = { x: body.path[i].x, y: body.path[i].y + (i % 211) }
       const inside = (p, fraction) =>
-        Math.hypot(point.x - p.x, point.y - p.y) <
-        probe.radius + body.radius * fraction - 2 + padding
+        Math.hypot(point.x - p.x, point.y - p.y) < probe.radius + body.radius * fraction - 2 + padding
       const expected = inside(body, 1) || body.path.some((p, j) => inside(p, body.thicknessAt(j)))
       assert.equal(probe.hits(body, point, padding), expected)
       if (expected) hits++
@@ -585,4 +585,126 @@ test('cached food tiles refresh on movement, pickup, new drops and expiry', () =
   assert.deepEqual(food.tile(1, 0), [drop])
   food.expire(2)
   assert.deepEqual(food.tile(1, 0), [])
+})
+
+test('size selects a layer on growth and on shrink, even beyond the first four dives', () => {
+  const p = empty().player
+  for (const [layer, score] of [
+    [2, 150],
+    [3, 600],
+    [4, 2400],
+    [5, 9600],
+    [6, 38400],
+  ]) {
+    assert.equal(layerStart(layer), score)
+    p.score = score
+    assert.equal(p.layer, layer)
+    p.score--
+    assert.equal(p.layer, layer - 1)
+  }
+})
+
+test('overlapping snakes on different layers cannot collide, hunt, drain or claim the same crown', () => {
+  const w = empty(),
+    p = w.player
+  p.score = 1
+  const deep = new Snake(p.x, p.y, 0, 1, 500)
+  deep.think = 2
+  w.snakes.push(deep)
+  assert.equal(w.leader, p)
+  assert.ok(!deep.canEat(p) && !deep.hits(p) && !p.hits(deep))
+  w.step()
+  assert.ok(!deep.dead && !p.dead)
+  for (const [a, b] of [
+    [p, deep],
+    [deep, p],
+  ]) {
+    a.activate('ghost')
+    a.boost = true
+    assert.equal(a.canDrain(b), false)
+    w.step()
+    a.effects.ghost = 0
+  }
+  assert.equal(deep.score, 500)
+  assert.equal(p.score, 1)
+  w.time = 10
+  deep.angle = Math.PI / 2
+  w.steer(deep)
+  assert.equal(deep.target, deep.angle)
+})
+
+test('arrival protection ends and an overlapping same-layer rival becomes solid', () => {
+  const w = empty(),
+    p = w.player
+  p.score = 149
+  const deep = new Snake(p.x, p.y, p.angle, 1, 151)
+  deep.think = 5
+  w.snakes.push(deep)
+  w.food.add({ x: p.x, y: p.y, value: 1, expires: 20 })
+  w.step()
+  assert.equal(p.layer, 2)
+  assert.equal(w.leader, deep)
+  assert.equal(p.layerGrace, LAYER_GRACE)
+  assert.equal(p.hits(deep), false)
+  for (let i = 0; i < Math.round(LAYER_GRACE / STEP) - 1; i++) w.step()
+  assert.ok(!p.dead && p.layerGrace > 0)
+  w.step()
+  w.step()
+  assert.ok(p.dead)
+})
+
+test('drain has a 50 point cap and can move a snake back up without granting another hit', () => {
+  const w = empty(),
+    p = w.player
+  p.score = 155
+  const hunter = new Snake(p.x, p.y, p.angle, 1, 250)
+  const victim = new Snake(p.x, p.y, p.angle, 2, 510)
+  w.snakes.push(hunter, victim)
+  hunter.activate('ghost')
+  hunter.boost = true
+  w.drain(hunter)
+  assert.equal(victim.score, 460)
+  assert.equal(hunter.score, 331)
+  assert.equal(p.score, 124)
+  assert.equal(p.layer, 1)
+  assert.equal(p.peak, 155)
+  assert.equal(w.leader, p)
+  assert.equal(hunter.canDrain(p), false)
+  assert.ok(w.hasContinue)
+})
+
+test('food, magnet, power-ups and remains are isolated even at identical coordinates', () => {
+  const w = empty(),
+    p = w.player
+  const deep = new Snake(p.x, p.y, p.angle, 1, 180)
+  const lower = w.foodAt(2)
+  const pellet = { x: p.x + 105, y: p.y, value: 1, expires: 30 }
+  lower.add(pellet)
+  lower.add({ x: p.x, y: p.y, power: 'double', expires: 30 })
+  w.food.add({ x: p.x, y: p.y, value: 1, expires: 30 })
+  p.activate('magnet')
+  w.eat(p)
+  assert.equal(p.score, 1)
+  assert.equal(pellet.x, p.x + 105)
+  assert.equal(p.growthMultiplier, 1)
+  w.eat(deep)
+  assert.equal(deep.growthMultiplier, 2)
+  w.kill(deep, '')
+  assert.equal(w.food.drops.size, 0)
+  assert.ok(lower.drops.size > 1)
+  w.time = 36.999
+  w.step()
+  assert.equal(lower.drops.size, 0)
+})
+
+test('deep layers populate food once and keep it across tile and proximity queries', () => {
+  const w = new World()
+  const grid = w.foodAt(3)
+  const tile = grid.tile(1, 1)
+  assert.ok(tile.length > 40)
+  const pellet = tile[0]
+  assert.ok(grid.near(pellet, 1).includes(pellet))
+  grid.remove(pellet)
+  assert.equal(grid.tile(1, 1).length, tile.length - 1)
+  assert.ok(!grid.near(pellet, 1).includes(pellet))
 })

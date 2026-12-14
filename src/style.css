@@ -660,3 +660,49 @@ dialog .primary {
   font-weight: 600;
   font-size: clamp(14px, 2dvh, 17px);
 }
+
+#depth {
+  position: fixed;
+  top: calc(var(--control) + max(var(--pad), env(safe-area-inset-top)) + 12px);
+  right: max(var(--pad), env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 18px;
+  border: 1.5px solid #608cc9;
+  background: #081936ed;
+  color: #dcefff;
+  font-size: clamp(13px, 1.95dvh, 17px);
+  font-weight: 550;
+  pointer-events: none;
+}
+#depth svg {
+  color: #87cdff;
+  font-size: 1.12em;
+}
+#nextLayer {
+  border-left: 1px solid #53759f;
+  padding-left: 7px;
+  color: #9fc8ff;
+}
+#depth.entering {
+  background: #12447e;
+  border-color: #98ecff;
+  box-shadow: 0 0 18px #60dcff80;
+}
+@media (max-width: 600px) {
+  #depth {
+    font-size: 13px;
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  #effects {
+    max-width: calc(100vw - 185px);
+  }
+}
+@media (max-width: 365px) {
+  #depth {
+    top: 106px;
+  }
+}

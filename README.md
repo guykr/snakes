@@ -2,6 +2,12 @@
 
 A single-player browser game with free steering, 32 computer-controlled rivals, and a 22,800 × 22,800 arena. All artwork, sounds, fonts, and logic run locally.
 
+## Depth layers
+
+Your current score sets your layer. Start on Layer 1 and descend at **150**, **600**, **2,400**, **9,600** points and every fourfold increase after that. The top-right indicator shows the next threshold. Losing points to a Ghost can lift you back up. The shrinking ring gives you 1.2 seconds to clear other snakes on arrival in either direction. Borders always remain lethal.
+
+Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and death piles stay within their own layer. The crown and radar track your current layer.
+
 ## Play
 
 Open the built `dist/index.html` in a browser, or use the development server below. Use the menu arrows to choose Viper, Classic, or Visor, then choose a color and press Play or Enter.
@@ -18,7 +24,7 @@ Earn **100 points at normal speed** for one Second Chance per run. Boosting paus
 
 After a death, choose Continue to keep your score and size in the same arena, or Start over for a fresh run. Continuing clears active powers and replaces them with three seconds of Ghost. Your old food drops disappear, and the border is still lethal.
 
-The longest snake wears the crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. Lime outlines and EAT badges mark edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
+The longest snake in each layer wears its crown. A snake at least three times as long as another can eat it by steering its head into any part of the smaller snake. The hunter receives one third of the usual dropped food immediately. The rest stays on the trail. Lime outlines and EAT badges mark edible rivals and a red ! warns of hunters that can eat you. Ghost lets both snakes pass through each other.
 
 The field starts with 360 scattered power-ups and one on your opening path. Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
 

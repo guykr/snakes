@@ -1,4 +1,4 @@
-import { FoodGrid } from './food.js'
+import { FoodGrid, TILE } from './food.js'
 export const SIZE = 22800
 export const STEP = 1 / 120
 export const BONUS_SCORE = 100
@@ -7,6 +7,11 @@ export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 export const SPACE = 6
 const START_RADIUS = 15
 const START_REACH = 21
+export const LAYER_GRACE = 1.2
+const FIRST_DIVE = 150
+export const layerStart = (layer) => (layer === 1 ? 0 : FIRST_DIVE * 4 ** (layer - 2))
+const layerForScore = (score) =>
+  score < FIRST_DIVE ? 1 : 2 + Math.floor(Math.log2(score / FIRST_DIVE) / 2)
 const RIVALS = 32
 const names = [
   'Nova',
@@ -54,6 +59,22 @@ const difference = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 const heading = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
 
+// Match the surface density on each independent field without allocating
+// tens of thousands of pellets when a snake first crosses a threshold.
+function fillTile(grid, x, y) {
+  const x0 = Math.max(x, 38),
+    x1 = Math.min(x + TILE, SIZE - 38)
+  const y0 = Math.max(y, 38),
+    y1 = Math.min(y + TILE, SIZE - 38)
+  if (x0 >= x1 || y0 >= y1) return
+  const fraction = ((x1 - x0) * (y1 - y0)) / (SIZE - 76) ** 2
+  const add = (power) =>
+    grid.add({ x: rand(x0, x1), y: rand(y0, y1), color: pick(colors), value: 1, power })
+  const count = Math.floor(43200 * fraction + Math.random())
+  for (let i = 0; i < count; i++) add()
+  if (Math.random() < 360 * fraction) add(pick(Object.keys(POWERS)))
+}
+
 export function taper(fraction) {
   return Math.min(1, Math.sqrt(fraction * 3.15)) * (0.86 + 0.14 * Math.min(1, fraction * 1.6))
 }
@@ -74,6 +95,7 @@ export class Snake {
     this.bonusProgress = 0
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
+    this.layerGrace = 0
     this.pace = this.targetPace
     this.speed = 158 * this.pace
     this.dashUntil = 0
@@ -121,8 +143,21 @@ export class Snake {
     if (!this.boost && gain > 0) {
       this.bonusProgress = Math.min(BONUS_SCORE, this.bonusProgress + gain)
     }
+    if (value !== this.points) this.layer = layerForScore(value)
     this.points = value
     this.peak = Math.max(this.peak ?? 0, value)
+  }
+
+  changeScore(delta) {
+    if (!delta) return
+    const previous = this.layer
+    this.score += delta
+    // Allow time to steer clear if the destination is already occupied.
+    if (this.layer !== previous) this.layerGrace = LAYER_GRACE
+  }
+
+  canContact(other) {
+    return this.layer === other.layer && !this.layerGrace && !other.layerGrace
   }
 
   get length() {
@@ -153,6 +188,7 @@ export class Snake {
   }
 
   move(dt, playerControlled = false) {
+    this.layerGrace = Math.max(0, this.layerGrace - dt)
     for (const k in this.effects) {
       const left = this.effects[k] - dt
       this.effects[k] = left > 1e-9 ? left : 0
@@ -190,6 +226,7 @@ export class Snake {
   canDrain(other) {
     return (
       this.effects.ghost > 0 &&
+      this.canContact(other) &&
       !this.dead &&
       this !== other &&
       !other.dead &&
@@ -200,10 +237,16 @@ export class Snake {
   }
 
   canEat(other) {
-    return this.length >= other.length * BITE_RATIO && !this.effects.ghost && !other.effects.ghost
+    return (
+      this.canContact(other) &&
+      this.length >= other.length * BITE_RATIO &&
+      !this.effects.ghost &&
+      !other.effects.ghost
+    )
   }
 
   hits(other, point = this, padding = 0) {
+    if (!this.canContact(other)) return false
     const reach = this.radius + other.radius - 2 + padding
     if (
       point.x < other.minX - reach ||
@@ -234,7 +277,8 @@ export class World {
     this.player = new Snake(SIZE / 2, SIZE / 2, -0.22, color)
     this.player.name = 'You'
     this.snakes = [this.player]
-    this.food = new FoodGrid()
+    this.populated = populate
+    this.fields = new Map([[1, new FoodGrid()]])
     this.events = []
     this.respawns = []
     this.time = 0
@@ -254,7 +298,26 @@ export class World {
     )
     this.snakes[1].name = names[0]
     this.snakes[2].name = names[1]
-    for (let i = 2; i < RIVALS; i++) this.spawn()
+    // A first glimpse below the starting lane.
+    const deep = new Snake(SIZE / 2 + 85, SIZE / 2 - 130, 0.98, this.rivalColors[1], 205)
+    deep.name = names[2]
+    this.snakes.push(deep)
+    for (let i = 3; i < RIVALS; i++) this.spawn()
+  }
+
+  foodAt(layer) {
+    if (!this.fields.has(layer)) {
+      this.fields.set(layer, new FoodGrid([], this.populated ? fillTile : null))
+    }
+    return this.fields.get(layer)
+  }
+
+  get food() {
+    return this.foodAt(this.player.layer)
+  }
+
+  set food(grid) {
+    this.fields.set(this.player.layer, grid)
   }
 
   get hasContinue() {
@@ -302,15 +365,19 @@ export class World {
   }
 
   get leader() {
-    return this.snakes.reduce((best, s) => (!best || s.length > best.length ? s : best), null)
+    let best = null
+    for (const s of this.snakes) {
+      if (s.layer === this.player.layer && (!best || s.length > best.length)) best = s
+    }
+    return best
   }
 
-  scatter(power, origin) {
+  scatter(power, origin, grid = this.food) {
     const position = (axis) =>
       origin
         ? rand(Math.max(38, origin[axis] - 940), Math.min(SIZE - 38, origin[axis] + 940))
         : rand(38, SIZE - 38)
-    this.food.add({
+    grid.add({
       x: position('x'),
       y: position('y'),
       color: pick(colors),
@@ -321,10 +388,16 @@ export class World {
 
   spawn() {
     const p = this.player
-    // Some replacements can challenge an established player. Start their
-    // trails offscreen and let them extend naturally as they enter the arena.
-    const challenger = p.score >= 90 && this.time > 4 && Math.random() < 0.42
-    const score = Math.floor(challenger ? rand(0.56, 0.95) * p.score : rand(0, 50))
+    // Keep most rivals playable and a few visible in the depths.
+    const count = (layer) => this.snakes.filter((s) => s.layer === layer).length
+    const layer = count(p.layer + 1) < 6 ? p.layer + 1 : count(p.layer + 2) < 1 ? p.layer + 2 : p.layer
+    const low = layerStart(layer)
+    const challenger = layer === p.layer && p.score >= 90 && this.time > 4 && Math.random() < 0.42
+    const score = Math.floor(
+      challenger
+        ? rand(Math.max(low, 0.56 * p.score), Math.max(low + 1, p.score * 0.95))
+        : rand(low, low ? 1.75 * low : 50),
+    )
     const margin = 445 + 1.65 * Math.sqrt(score)
     const minDistance = Math.max(750, this.viewRadius || 0)
     const range = Math.max(2180, minDistance * 1.32)
@@ -352,7 +425,7 @@ export class World {
     // Prefer reachable meals in front. Probe a fan of escape routes near hazards.
     let target = s.angle,
       best = 370 ** 2
-    for (const f of this.food.near(s, 400)) {
+    for (const f of this.foodAt(s.layer).near(s, 400)) {
       const d = dist2(f, s)
       if (d > 400 ** 2) continue
       const a = heading(s, f)
@@ -377,6 +450,7 @@ export class World {
     let maneuver = false
     if (
       this.time >= 3 &&
+      s.canContact(p) &&
       !p.effects.ghost &&
       !s.effects.ghost &&
       distance < (400 + pressure * 310) * Math.max(s.pace, p.pace)
@@ -427,6 +501,7 @@ export class World {
   }
 
   eat(s) {
+    const grid = this.foodAt(s.layer)
     const magnet = s.magnetMultiplier
     const reach = s.pickupRadius
     const powerReach = reach + 11
@@ -434,24 +509,24 @@ export class World {
     const magnetReach = magnet ? reach + (185 * magnet - START_REACH) : 0
     const range = Math.max(magnetReach, powerReach)
     let nutrition = 0
-    for (const f of this.food.near(s, range)) {
+    for (const f of grid.near(s, range)) {
       const d = dist2(s, f)
       const pickup = f.power ? powerReach : reach
       if (d > pickup ** 2) {
         if (!f.power && d < magnetReach ** 2) {
           const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
-          this.food.pull(f, s, t)
+          grid.pull(f, s, t)
         }
         continue
       }
       if (f.power) s.activate(f.power)
       else nutrition += f.value
       if (s === this.player) this.events.push({ type: 'eat', food: f })
-      this.food.remove(f)
-      if (!f.expires) this.scatter(f.power, f)
+      grid.remove(f)
+      if (!f.expires) this.scatter(f.power, f, grid)
     }
     // Apply all pickups collected together before scoring this step's food.
-    s.score += nutrition * s.growthMultiplier
+    s.changeScore(nutrition * s.growthMultiplier)
   }
 
   drain(hunter) {
@@ -460,15 +535,25 @@ export class World {
       hunter.drained.add(target)
       const stolen = Math.min(50, Math.ceil(target.score / 5))
       const gain = stolen * hunter.growthMultiplier
-      target.score -= stolen
-      hunter.score += gain
+      const layer = hunter.layer
+      target.changeScore(-stolen)
+      hunter.changeScore(gain)
       // Trim the tail immediately, even on ticks without a new trail sample.
       const extra = target.path.length - Math.floor(target.length / SPACE) - 1
       if (extra > 0) {
         target.path.splice(0, extra)
         target.updateBounds()
       }
-      this.events.push({ type: 'drain', hunter, snake: target, gain, stolen, x: hunter.x, y: hunter.y })
+      this.events.push({
+        type: 'drain',
+        layer,
+        hunter,
+        snake: target,
+        gain,
+        stolen,
+        x: hunter.x,
+        y: hunter.y,
+      })
     }
   }
 
@@ -478,7 +563,7 @@ export class World {
     else this.respawns.push(this.time + rand(2, 4))
     // A bite awards one third of the trail's usual food directly.
     const gain = hunter ? Math.ceil(s.path.length / 3) * hunter.growthMultiplier : 0
-    if (hunter) hunter.score += gain
+    if (hunter) hunter.changeScore(gain)
     this.dropFood(s, hunter ? 2 : 3)
     this.events.push({ type: 'death', snake: s, hunter, gain })
   }
@@ -487,6 +572,7 @@ export class World {
     // Distribute the same food budget along the actual bends of the body.
     // Large snakes get ever denser piles, with the outer pellets spiralling
     // around each anchor instead of landing on top of one another.
+    const grid = this.foodAt(s.layer)
     const count = Math.ceil(s.path.length / 3)
     const perPile = s.score < 100 ? 1 : Math.min(30, Math.floor(s.radius / 3))
     const piles = Math.max(1, Math.round(count / perPile))
@@ -499,7 +585,7 @@ export class World {
       for (let j = 0; j < end - start; j++) {
         const angle = j * 2.399963 + i
         const offset = size * 1.08 * Math.sqrt(j)
-        this.food.add({
+        grid.add({
           x: inside(anchor.x + Math.cos(angle) * offset),
           y: inside(anchor.y + Math.sin(angle) * offset),
           size,
@@ -561,14 +647,17 @@ export class World {
       }
     }
     if (Math.floor(this.time) !== Math.floor(this.time - STEP)) {
-      this.food.expire(this.time)
+      for (const field of this.fields.values()) field.expire(this.time)
+      // Keep a few rivals above in case a drain sends the player back up.
+      // Refill the remaining slots near the active depth.
+      let above = 0
       for (let i = this.snakes.length - 1; i >= 0; i--) {
         const s = this.snakes[i]
         const cutoff = Math.max(3150, (this.viewRadius || 0) * 2) ** 2
         if (
           s !== this.player &&
-          dist2(this.player, s) > cutoff &&
-          s.path.every((pt) => dist2(this.player, pt) > cutoff)
+          ((s.layer < this.player.layer && ++above > 3) ||
+            (dist2(this.player, s) > cutoff && s.path.every((pt) => dist2(this.player, pt) > cutoff)))
         ) {
           this.snakes.splice(i, 1)
           this.respawns.push(this.time)

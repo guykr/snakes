@@ -267,10 +267,7 @@ function simplify(points, zoom) {
       dy = a.y + c.y - 2 * b.y
     const nx = a.nx + c.nx - 2 * b.nx,
       ny = a.ny + c.ny - 2 * b.ny
-    if (
-      (dx + nx) ** 2 + (dy + ny) ** 2 < tolerance &&
-      (dx - nx) ** 2 + (dy - ny) ** 2 < tolerance
-    ) {
+    if ((dx + nx) ** 2 + (dy + ny) ** 2 < tolerance && (dx - nx) ** 2 + (dy - ny) ** 2 < tolerance) {
       j++
       if (j < points.length - 1) result.push(c)
     } else result.push(b)
@@ -322,6 +319,38 @@ function visibleTrails(s, view, stride) {
     points.push({ x: p.x, y: p.y, nx: (-dy / d) * radius, ny: (dx / d) * radius, radius, length })
   }
   return runs
+}
+
+// Draw submerged snakes behind pickups. Their cool, muted silhouette stays
+// distinct from the bright translucent Ghost power on the active layer.
+export function deepSnake(c, s, view, zoom, depth) {
+  const r = s.radius
+  const stride = Math.max(1, Math.floor(Math.min(r * 0.55, 18 / zoom) / SPACE))
+  const runs = visibleTrails(s, view, stride)
+  if (!runs.length) return
+  c.save()
+  c.globalAlpha = 0.74 / depth
+  for (const points of runs) {
+    ribbon(c, points, 1, 0, 0, '#233a70')
+    ribbon(c, points, 0.87, -0.07, 0, '#324b88')
+    ribbon(c, points, 0.22, -0.39, 0, '#4363a3')
+    const step = Math.max(1, Math.round((r * 1.4) / (stride * SPACE)))
+    for (let j = step; j < points.length; j += step) {
+      const point = points[j]
+      disc(c, point.x, point.y, point.radius * 0.22, '#192d5c')
+    }
+  }
+  c.translate(s.x, s.y)
+  c.rotate(s.angle)
+  c.scale(r, r)
+  const head = new Path2D('M-1 -0.89 Q0 -1.45 1.13 -0.62 Q1.92 0 1.13 0.62 Q0 1.45 -1 0.89Z')
+  c.fillStyle = '#344d8a'
+  c.fill(head)
+  for (const side of [-1, 1]) {
+    oval(c, 0.35, side * 0.64, 0.36, 0.17, -side * 0.38, '#122454')
+    oval(c, 0.4, side * 0.64, 0.16, 0.09, -side * 0.38, '#90bcff')
+  }
+  c.restore()
 }
 
 export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view = null) {
@@ -387,15 +416,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
         continue
       }
       const a = Math.atan2(-p.nx, p.ny)
-      oval(
-        c,
-        p.x + p.nx * 0.12,
-        p.y + p.ny * 0.12,
-        p.radius * 0.27,
-        p.radius * 0.215,
-        a,
-        dark + '7d',
-      )
+      oval(c, p.x + p.nx * 0.12, p.y + p.ny * 0.12, p.radius * 0.27, p.radius * 0.215, a, dark + '7d')
       oval(c, p.x - p.nx * 0.3, p.y - p.ny * 0.3, p.radius * 0.115, p.radius * 0.097, a, light)
       next += gap
     }

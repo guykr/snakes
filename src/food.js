@@ -8,15 +8,26 @@ const key = (x, y) => x + y * 1000
 const index = (n) => Math.floor(n / CELL)
 
 export class FoodGrid {
-  constructor(items = []) {
+  constructor(items = [], populateTile = null) {
+    this.populateTile = populateTile
+    this.populated = new Set()
     this.cells = new Map()
     this.drops = new Set()
     this.tiles = new Map()
     for (const f of items) this.add(f)
   }
 
+  // Deeper fields only need food in regions a snake or camera has visited.
+  populate(x, y) {
+    const k = key(x, y)
+    if (this.populated.has(k)) return
+    this.populated.add(k)
+    this.populateTile(this, x * TILE, y * TILE)
+  }
+
   // A tile spans 4×4 cells. Only rebuild visible lists when food changes.
   tile(x, y) {
+    if (this.populateTile) this.populate(x, y)
     const k = key(x, y)
     if (!this.tiles.has(k)) {
       const items = []
@@ -58,6 +69,11 @@ export class FoodGrid {
   }
 
   near(point, rx, ry = rx) {
+    if (this.populateTile) {
+      for (let j = Math.floor((point.y - ry) / TILE); j <= (point.y + ry) / TILE; j++)
+        for (let i = Math.floor((point.x - rx) / TILE); i <= (point.x + rx) / TILE; i++)
+          this.populate(i, j)
+    }
     const found = []
     const left = index(point.x - rx),
       right = index(point.x + rx)

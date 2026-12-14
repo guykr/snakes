@@ -3,7 +3,7 @@ import './style.css'
 import { unlock, play, setBoost, setMuted } from './audio.js'
 import { Renderer } from './render.js'
 import { palette, powers, powerIcon } from './art.js'
-import { World, STEP, BONUS_SCORE, REVIVE_SECONDS } from './world.js'
+import { World, STEP, BONUS_SCORE, REVIVE_SECONDS, layerStart } from './world.js'
 
 const $ = (id) => document.getElementById(id)
 const renderer = new Renderer($('field'))
@@ -122,6 +122,7 @@ function show(mode) {
   $('pause').hidden = menu
   $('current').hidden = menu
   $('leader').hidden = menu
+  $('depth').hidden = menu
   $('effects').hidden = menu
   $('bonus').hidden = mode !== 'playing' || world.continueUsed
   $('field').style.cursor = menu ? 'default' : 'crosshair'
@@ -318,6 +319,14 @@ function updateBonus() {
 function feedback() {
   updateBonus()
   const p = world.player
+  if (p.layer !== renderer.layer) {
+    renderer.layer = p.layer
+    renderer.particles = []
+    renderer.drains = []
+    $('layer').textContent = 'Layer ' + p.layer
+    $('nextLayer').textContent = '↓ at ' + layerStart(p.layer + 1).toLocaleString('en-US')
+  }
+  $('depth').classList.toggle('entering', p.layerGrace > 0)
   const leader = world.leader
   if (leader !== lastLeader) {
     $('leader').hidden = !leader
@@ -332,7 +341,7 @@ function feedback() {
   for (const event of world.events) {
     const { type, food, snake, hunter, gain, stolen } = event
     if (type === 'drain') {
-      renderer.drain(event)
+      if (event.layer === p.layer) renderer.drain(event)
       if (hunter === p || snake === p) {
         const attacking = hunter === p
         sound(attacking ? 'drain' : 'drained')
@@ -360,7 +369,7 @@ function feedback() {
         sound('bite')
         $('score').textContent = p.score
       }
-      renderer.burst(snake.x, snake.y, snake.color, 30)
+      if (snake.layer === p.layer) renderer.burst(snake.x, snake.y, snake.color, 30)
       if (snake === p) {
         sound('death')
         deathTime = 0.68
