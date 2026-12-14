@@ -13,7 +13,19 @@ const turn = (angle, target, limit) => {
 }
 
 export function creature(x, y, radius, kind, color, angle = 0) {
-  return { x, y, radius, kind, color, angle, target: angle, speed: 0, rethink: 0, meals: 0, dead: false }
+  return {
+    x,
+    y,
+    radius,
+    kind,
+    color,
+    angle,
+    target: angle,
+    speed: 0,
+    rethink: 0,
+    meals: 0,
+    dead: false,
+  }
 }
 
 export class Ocean {
@@ -39,8 +51,9 @@ export class Ocean {
     this.animals = [p]
     if (!this.populate) return
     // A gentle first catch gives the player time to learn the size markers.
-    const rotation = p.angle + (this.level === 1 ? 0 : (Math.random()-0.5) * 1.8)
-    const cos = Math.cos(rotation), sin = Math.sin(rotation)
+    const rotation = p.angle + (this.level === 1 ? 0 : (Math.random() - 0.5) * 1.8)
+    const cos = Math.cos(rotation),
+      sin = Math.sin(rotation)
     for (const [x, y, radius, kind, color, angle] of [
       [135, 0, 17, 2, 2, Math.PI],
       [285, -78, 21, 1, 3, 1.7],
@@ -52,9 +65,14 @@ export class Ocean {
       [440, -142, 18, 2, 0, 2.9],
       [55, -144, 16, 1, 2, -0.3],
     ]) {
-      const a = creature(p.x + x * cos - y * sin,
+      const a = creature(
+        p.x + x * cos - y * sin,
         p.y + x * sin + y * cos,
-        radius, (kind + this.level - 1) % species.length, color, rotation + angle)
+        radius,
+        (kind + this.level - 1) % species.length,
+        color,
+        rotation + angle,
+      )
       a.rethink = 1.2
       this.animals.push(a)
     }
@@ -69,20 +87,29 @@ export class Ocean {
       const min = initial ? 460 : 810
       const d = Math.sqrt(min ** 2 + Math.random() * (1060 ** 2 - min ** 2))
       const small = Math.random() < 0.84 - this.level * 0.05
-      const radius = small ? 12 + Math.floor(Math.random() * 16) : 28 + Math.floor(Math.random() * 23)
+      const radius = small
+        ? 12 + Math.floor(Math.random() * 16)
+        : 28 + Math.floor(Math.random() * 23)
       const kind = Math.floor(Math.random() * Math.min(4 + this.level, species.length))
-      const a = creature(p.x + d * Math.cos(angle), p.y + d * Math.sin(angle),
-        radius, kind, Math.floor(Math.random() * 6), angle + Math.PI)
+      const a = creature(
+        p.x + d * Math.cos(angle),
+        p.y + d * Math.sin(angle),
+        radius,
+        kind,
+        Math.floor(Math.random() * 6),
+        angle + Math.PI,
+      )
       // Keep the introductory route clear of randomly generated threats.
       if (initial && !small && a.x > p.x && Math.abs(a.y - p.y) < 230 && this.level === 1) continue
-      if (this.animals.every(b => distance(a, b) > (radius + b.radius + 30) ** 2))
+      if (this.animals.every((b) => distance(a, b) > (radius + b.radius + 30) ** 2))
         this.animals.push(a)
     }
   }
 
   steer(a) {
     let prey, threat
-    let close = 145 ** 2, danger = 105 ** 2
+    let close = 145 ** 2,
+      danger = 105 ** 2
     for (const other of this.animals) {
       if (other === a || other.dead) continue
       const d = distance(a, other)
@@ -120,7 +147,10 @@ export class Ocean {
     if (a.radius === b.radius) {
       const angle = Math.atan2(b.y - a.y, b.x - a.x)
       const push = (reach - Math.sqrt(d) + 1) / 2
-      for (const [body, away] of [[a, angle + Math.PI], [b, angle]]) {
+      for (const [body, away] of [
+        [a, angle + Math.PI],
+        [b, angle],
+      ]) {
         body.x += Math.cos(away) * push
         body.y += Math.sin(away) * push
         body.target = body.angle = away
@@ -141,7 +171,7 @@ export class Ocean {
     this.score++
     const gain = Math.min(this.goal - this.growth, Math.ceil(prey.radius / 12))
     this.growth += gain
-    hunter.radius = 28 + 18 * this.growth / this.goal
+    hunter.radius = 28 + (18 * this.growth) / this.goal
     this.events.push({ type: 'bite', prey, gain })
     if (this.growth < this.goal) return
     if (this.level === goals.length) {
@@ -170,7 +200,7 @@ export class Ocean {
         if (this.animals !== group || this.player.dead || this.won) return
       }
     }
-    this.animals = group.filter(a => !a.dead && distance(a, this.player) < 1120 ** 2)
+    this.animals = group.filter((a) => !a.dead && distance(a, this.player) < 1120 ** 2)
     if (this.populate) this.restock()
   }
 }

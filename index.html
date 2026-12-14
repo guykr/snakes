@@ -6,26 +6,12 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#07152f" />
-    <link rel="icon" href="/icon.svg" />
-    <title>Snake Rush</title>
+    <meta name="theme-color" content="#0665ac" />
+    <link rel="icon" href="/reef.svg" />
+    <title>Gulp!</title>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg">
-      <linearGradient id="berry" x2="0" y2="1">
-        <stop stop-color="#ff98be" />
-        <stop offset=".5" stop-color="#ff437b" />
-        <stop offset="1" stop-color="#e60d55" />
-      </linearGradient>
-      <symbol id="heart" viewBox="0 0 40 36">
-        <path
-          d="M20 34C14 29 2 21 2 12C2 1 14 -1 20 7C26 -1 38 1 38 12C38 21 26 29 20 34Z"
-          fill="url(#berry)"
-          stroke="#ffc1d4"
-          stroke-width="2"
-        />
-        <path d="M8 12 Q9 7 13 8" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" />
-      </symbol>
       <symbol id="trophy" viewBox="0 0 24 24">
         <path
           d="M5 3H2Q1 12 9 12M19 3H22Q23 12 15 12"
@@ -73,16 +59,12 @@
         <rect x="14" y="3" width="6" height="18" rx="2" />
       </symbol>
     </svg>
-    <canvas id="field" aria-label="Snake Rush arena"></canvas>
+    <canvas id="field" aria-label="Gulp! arena"></canvas>
     <header>
       <div class="stat" id="record">
         <svg><use href="#trophy" /></svg>Best <b id="best">0</b>
       </div>
-      <div class="stat" id="current" hidden>Score <b id="score">0</b></div>
-      <div id="leader" class="stat" hidden aria-label="Biggest snake in your layer">
-        <svg viewBox="0 0 24 24"><path d="M1 5L7 10L12 2L17 10L23 5L20 18H4ZM4 20H20V22H4Z" /></svg>
-        <span>Biggest</span><b id="leaderName"></b><strong id="leaderScore"></strong>
-      </div>
+      <div class="stat" id="current" hidden>Eaten <b id="score">0</b></div>
       <div class="tools">
         <button id="help" class="round" aria-label="How to play">?</button>
         <button id="sound" class="round" aria-label="Mute">
@@ -94,17 +76,20 @@
       </div>
     </header>
     <main id="menu">
-      <h1><img src="/title.svg" alt="Snake Rush" /></h1>
+      <h1><img src="/gulp.svg" alt="Gulp!" /></h1>
+      <p class="tagline">Eat smaller creatures. Grow. Evolve!</p>
       <div class="chooser">
-        <button class="round" id="prev" aria-label="Previous head">
+        <canvas id="hero" width="900" height="600" aria-hidden="true"></canvas>
+        <button class="round" id="prev" aria-label="Previous creature">
           <svg><use href="#arrow" /></svg>
         </button>
-        <button class="round" id="next" aria-label="Next head">
+        <button class="round" id="next" aria-label="Next creature">
           <svg><use href="#arrow" /></svg>
         </button>
       </div>
-      <span id="style" aria-live="polite">Viper</span>
-      <div id="colors" role="group" aria-label="Choose snake color"></div>
+
+      <div id="style" aria-live="polite"></div>
+      <div id="dots"></div>
       <button id="start" class="primary">
         <svg><use href="#play" /></svg>PLAY
       </button>
@@ -122,53 +107,37 @@
         <span class="touch">Hold a second finger to boost</span>
       </footer>
     </main>
-    <div id="bonus" hidden>
-      <svg aria-hidden="true"><use href="#heart" /></svg>
-      <div>
-        <span id="bonusLabel" role="status"></span
-        ><progress id="meter" aria-label="Second chance progress"></progress>
-      </div>
+    <div id="hud" hidden>
+      <div><b id="level"></b><span id="goal"></span></div>
+      <progress id="meter" aria-label="Evolution progress"></progress>
     </div>
-    <div id="depth" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M1 7 12 1 23 7 12 13Z"/>
-        <path d="M2 12 12 17.5 22 12 M2 17 12 22.5 22 17" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-      <b id="layer" role="status"></b><span id="nextLayer"></span>
-    </div>
-    <div id="effects"></div>
+    <div id="toast" role="status" hidden></div>
     <div id="stick" hidden><div></div></div>
     <dialog id="guide">
       <h2>How to play</h2>
       <p>
-        Eat pellets to grow. Avoid the border and rivals. Your tail is safe. At <b>3×</b> a rival’s
-        length, bite anywhere on their body to eat them. A lime EAT badge marks prey. Red ! means they
-        can eat you. The crown marks your layer's leader.
+        Swim into smaller creatures marked with <strong>green arrows</strong> to eat them. Bigger
+        meals fill more of your growth bar.
       </p>
+      <p>
+        Creatures with a <em>red !</em> can eat you. Ties bounce apart. Watch for rivals getting
+        bigger as they feed.
+      </p>
+      <p>Fill the bar to evolve and rise a level. Finish level 5 as a Sea Dragon to win!</p>
       <p class="desktop">
-        Steer with the arrow keys, WASD or your mouse. Hold two arrows to move diagonally. Hold Space or
-        a mouse button to boost.
+        Steer with your mouse, arrows or WASD. Hold a mouse button or Space to boost. Press P or
+        Escape to pause.
       </p>
       <p class="touch">Drag anywhere to steer. Hold a second finger down to boost.</p>
-      <p>Grow to dive deeper. Blue silhouettes swim below you. Only snakes and food in your
-        layer can touch you. A short ring protects you from snakes as you arrive.</p>
-      <p id="bonusHint"></p>
-      <div id="powerList"></div>
       <button class="primary" id="okay">Got it</button>
     </dialog>
     <dialog id="finish" aria-labelledby="title">
-      <svg id="life" hidden aria-hidden="true"><use href="#heart" /></svg>
       <h2 id="title"></h2>
       <p id="reason"></p>
       <div id="summary"></div>
-      <div id="offer" hidden>
-        <p id="continueHint"></p>
-        <button class="primary" id="continue">Continue</button>
-      </div>
       <button class="primary" id="again"></button>
       <button class="secondary" id="home">Main menu</button>
     </dialog>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/reef/main.js"></script>
   </body>
 </html>

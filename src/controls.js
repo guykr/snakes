@@ -1,6 +1,6 @@
 import { setBoost } from './audio.js'
 
-const $ = id => document.getElementById(id)
+const $ = (id) => document.getElementById(id)
 
 export function bindControls({ state, player, head, muted, cycle, start, pause }) {
   const keys = new Set(),
@@ -18,7 +18,16 @@ export function bindControls({ state, player, head, muted, cycle, start, pause }
     $('stick').hidden = true
   }
 
-  const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS']
+  const directions = [
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'KeyA',
+    'KeyD',
+    'KeyW',
+    'KeyS',
+  ]
   window.addEventListener('keydown', (e) => {
     if ($('guide').open || $('finish').open) {
       if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()

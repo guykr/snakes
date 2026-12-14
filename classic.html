@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07152f" />
+    <link rel="icon" href="/icon.svg" />
+    <title>Snake Rush</title>
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg">
+      <linearGradient id="berry" x2="0" y2="1">
+        <stop stop-color="#ff98be" />
+        <stop offset=".5" stop-color="#ff437b" />
+        <stop offset="1" stop-color="#e60d55" />
+      </linearGradient>
+      <symbol id="heart" viewBox="0 0 40 36">
+        <path
+          d="M20 34C14 29 2 21 2 12C2 1 14 -1 20 7C26 -1 38 1 38 12C38 21 26 29 20 34Z"
+          fill="url(#berry)"
+          stroke="#ffc1d4"
+          stroke-width="2"
+        />
+        <path d="M8 12 Q9 7 13 8" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" />
+      </symbol>
+      <symbol id="trophy" viewBox="0 0 24 24">
+        <path
+          d="M5 3H2Q1 12 9 12M19 3H22Q23 12 15 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path d="M5 1H19Q19 14 13 15V18Q18 19 18 22H6Q6 19 11 18V15Q5 14 5 1" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path
+          d="m9 5 7 7-7 7"
+          stroke="currentColor"
+          stroke-width="4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+        />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M4 4Q4 0 8 2L21 10Q24 12 21 14L8 22Q4 24 4 20Z" />
+      </symbol>
+      <symbol id="loud" viewBox="0 0 24 24">
+        <path d="M2 8H6L11 3Q13 2 13 4V20Q13 22 11 21L6 16H2Z" />
+        <path
+          d="M16 8Q19 12 16 16M19 5Q25 12 19 19"
+          stroke="currentColor"
+          stroke-width="2.3"
+          stroke-linecap="round"
+          fill="none"
+        />
+      </symbol>
+      <symbol id="quiet" viewBox="0 0 24 24">
+        <path d="M2 8H6L11 3Q13 2 13 4V20Q13 22 11 21L6 16H2Z" />
+        <path
+          d="m16 9 6 6m0-6-6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.3"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="stop" viewBox="0 0 24 24">
+        <rect x="4" y="3" width="6" height="18" rx="2" />
+        <rect x="14" y="3" width="6" height="18" rx="2" />
+      </symbol>
+    </svg>
+    <canvas id="field" aria-label="Snake Rush arena"></canvas>
+    <header>
+      <div class="stat" id="record">
+        <svg><use href="#trophy" /></svg>Best <b id="best">0</b>
+      </div>
+      <div class="stat" id="current" hidden>Score <b id="score">0</b></div>
+      <div id="leader" class="stat" hidden aria-label="Biggest snake in your layer">
+        <svg viewBox="0 0 24 24"><path d="M1 5L7 10L12 2L17 10L23 5L20 18H4ZM4 20H20V22H4Z" /></svg>
+        <span>Biggest</span><b id="leaderName"></b><strong id="leaderScore"></strong>
+      </div>
+      <div class="tools">
+        <button id="help" class="round" aria-label="How to play">?</button>
+        <button id="sound" class="round" aria-label="Mute">
+          <svg><use href="#loud" /></svg>
+        </button>
+        <button id="pause" class="round" aria-label="Pause" hidden>
+          <svg><use href="#stop" /></svg>
+        </button>
+      </div>
+    </header>
+    <main id="menu">
+      <h1><img src="/title.svg" alt="Snake Rush" /></h1>
+      <div class="chooser">
+        <button class="round" id="prev" aria-label="Previous head">
+          <svg><use href="#arrow" /></svg>
+        </button>
+        <button class="round" id="next" aria-label="Next head">
+          <svg><use href="#arrow" /></svg>
+        </button>
+      </div>
+      <span id="style" aria-live="polite">Viper</span>
+      <div id="colors" role="group" aria-label="Choose snake color"></div>
+      <button id="start" class="primary">
+        <svg><use href="#play" /></svg>PLAY
+      </button>
+      <footer>
+        <span class="desktop"
+          ><svg viewBox="0 0 24 28" fill="none">
+            <rect x="4" y="2" width="16" height="24" rx="8" />
+            <path d="M12 7V11" />
+          </svg>
+          Mouse or <kbd class="arrows" aria-label="arrow keys">← ↑ ↓ →</kbd> to steer</span
+        >
+        <span class="touch">Drag to steer</span>
+        <i></i>
+        <span class="desktop"><kbd>SPACE</kbd> Hold to boost</span>
+        <span class="touch">Hold a second finger to boost</span>
+      </footer>
+    </main>
+    <div id="bonus" hidden>
+      <svg aria-hidden="true"><use href="#heart" /></svg>
+      <div>
+        <span id="bonusLabel" role="status"></span
+        ><progress id="meter" aria-label="Second chance progress"></progress>
+      </div>
+    </div>
+    <div id="depth" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M1 7 12 1 23 7 12 13Z"/>
+        <path d="M2 12 12 17.5 22 12 M2 17 12 22.5 22 17" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <b id="layer" role="status"></b><span id="nextLayer"></span>
+    </div>
+    <div id="effects"></div>
+    <div id="stick" hidden><div></div></div>
+    <dialog id="guide">
+      <h2>How to play</h2>
+      <p>
+        Eat pellets to grow. Avoid the border and rivals. Your tail is safe. At <b>3×</b> a rival’s
+        length, bite anywhere on their body to eat them. A lime EAT badge marks prey. Red ! means they
+        can eat you. The crown marks your layer's leader.
+      </p>
+      <p class="desktop">
+        Steer with the arrow keys, WASD or your mouse. Hold two arrows to move diagonally. Hold Space or
+        a mouse button to boost.
+      </p>
+      <p class="touch">Drag anywhere to steer. Hold a second finger down to boost.</p>
+      <p>Grow to dive deeper. Blue silhouettes swim below you. Only snakes and food in your
+        layer can touch you. A short ring protects you from snakes as you arrive.</p>
+      <p id="bonusHint"></p>
+      <div id="powerList"></div>
+      <button class="primary" id="okay">Got it</button>
+    </dialog>
+    <dialog id="finish" aria-labelledby="title">
+      <svg id="life" hidden aria-hidden="true"><use href="#heart" /></svg>
+      <h2 id="title"></h2>
+      <p id="reason"></p>
+      <div id="summary"></div>
+      <div id="offer" hidden>
+        <p id="continueHint"></p>
+        <button class="primary" id="continue">Continue</button>
+      </div>
+      <button class="primary" id="again"></button>
+      <button class="secondary" id="home">Main menu</button>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

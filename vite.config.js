@@ -13,7 +13,7 @@ export default defineConfig({
         const license = readFileSync('node_modules/@fontsource-variable/fredoka/LICENSE', 'utf8')
         const inline = html
           .replace(
-            /"\.\/(icon|title)\.svg"/g,
+            /"\.\/(icon|title|gulp|reef)\.svg"/g,
             (_, name) =>
               '"data:image/svg+xml;base64,' + readFileSync('public/' + name + '.svg', 'base64') + '"',
           )

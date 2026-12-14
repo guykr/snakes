@@ -65,7 +65,10 @@ test('each evolution changes form, clears prior contacts, and leads to victory',
     }
   }
   assert.deepEqual(forms, [1, 3, 4, 5, 6])
-  assert.equal(ocean.score, goals.reduce((sum, n) => sum + n))
+  assert.equal(
+    ocean.score,
+    goals.reduce((sum, n) => sum + n),
+  )
   assert.ok(ocean.won)
 })
 
@@ -77,14 +80,14 @@ test('a fresh start consistently puts prey in reach', () => {
 })
 
 test('a rival evolves on its third catch and keeps its color', () => {
-  const ocean = new Ocean(0,false)
-  const rival = creature(200,0,26,0,2)
+  const ocean = new Ocean(0, false)
+  const rival = creature(200, 0, 26, 0, 2)
   ocean.animals.push(rival)
-  for(let i=0;i<3;i++){
-    ocean.animals.push(creature(rival.x,rival.y,14,1,1))
+  for (let i = 0; i < 3; i++) {
+    ocean.animals.push(creature(rival.x, rival.y, 14, 1, 1))
     ocean.step()
   }
-  assert.equal(rival.kind,3)
-  assert.equal(rival.color,2)
-  assert.equal(rival.radius,32)
+  assert.equal(rival.kind, 3)
+  assert.equal(rival.color, 2)
+  assert.equal(rival.radius, 32)
 })

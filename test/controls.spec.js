@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/classic.html')
   // Observe simulation state without a debug interface in the shipped game.
   await page.evaluate(async () => {
     const { World } = await import('/src/world.js')
