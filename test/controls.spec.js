@@ -254,9 +254,11 @@ test('diving switches the layer indicator and crown while keeping the run', asyn
   await page.waitForFunction(() => window.round)
   await page.evaluate(() => {
     const w = window.round
-    const p = w.player
-    p.score = 149
-    p.angle = p.target = 0
+    // Start the one-point dive without any random opening power-ups.
+    const { x, y, color, name } = w.player
+    const p = new w.player.constructor(x, y, 0, color, 149)
+    p.name = name
+    w.player = p
     const lower = new p.constructor(p.x, p.y, Math.PI / 2, 2, 200)
     lower.name = 'Flash'
     lower.think = 5
