@@ -67,12 +67,29 @@ This serves the built game on port 4173. Each browser runs its own arena with co
 
 ## Development
 
-Use a current Node.js LTS version. Run `npm ci` and `npm run dev`.
+Use Node.js 22.12+ and npm. From a fresh checkout, run
 
-- `npm test` runs simulation tests.
-- `npx playwright install chromium` installs the test browser.
-- `npm run test:browser` builds the game and checks desktop controls, multitouch, restart, score persistence, and offline play.
-- `npm run build` creates a standalone `dist/index.html` with the assets embedded.
+```sh
+npm ci
+npx playwright install chromium
+npm run dev
+```
+
+Open the local URL printed by Vite. Chromium is only needed for browser tests and screenshots.
+See [AGENTS.md](AGENTS.md) for the code map and focused test commands.
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Runs `npm test` followed by `npm run test:browser`. |
+| `npm test` | Runs the Node simulation and animation tests without a browser. |
+| `npm run build` | Creates a standalone `dist/index.html` with embedded assets. |
+| `npm run test:browser` | Builds once, checks controls, audio and rendering against Vite, and verifies the HTML plays offline in isolation. |
+| `npm run capture` | Builds and saves desktop and emulated phone screenshots of the menu and opening play in a new `previews/capture-*` folder. |
+
+Playwright starts its own server on `127.0.0.1:5196`. Keep that port free.
+Check `test-results/` for failure screenshots before rerunning tests.
+The capture script fixes the browser clock and random seed for comparisons on the
+same machine. These settings apply only to the capture session.
 
 Physics runs at 120 fixed steps per second. Rendering uses requestAnimationFrame with adaptive canvas resolution. A spatial grid limits food queries to nearby cells. Rivals far outside the view are replaced near the player's region to keep encounters frequent across the large map.
 
