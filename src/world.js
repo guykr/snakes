@@ -5,6 +5,8 @@ export const BONUS_SCORE = 100
 export const REVIVE_SECONDS = 3
 export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 export const SPACE = 6
+const START_RADIUS = 15
+const START_REACH = 21
 const RIVALS = 32
 const names = [
   'Nova',
@@ -127,7 +129,11 @@ export class Snake {
   }
 
   get radius() {
-    return 15 + 1.65 * (Math.sqrt(this.score + 9) - 3)
+    return START_RADIUS + 1.65 * (Math.sqrt(this.score + 9) - 3)
+  }
+
+  get pickupRadius() {
+    return this.radius * (START_REACH / START_RADIUS)
   }
 
   thicknessAt(index) {
@@ -412,15 +418,17 @@ export class World {
 
   eat(s) {
     const magnet = s.magnetMultiplier
-    const reach = s.radius + 6
-    const range = Math.max(185 * magnet, reach + 11)
+    const reach = s.pickupRadius
+    const powerReach = reach + 11
+    // Preserve Magnet's pull distance beyond the edge of a growing head.
+    const magnetReach = magnet ? reach + (185 * magnet - START_REACH) : 0
+    const range = Math.max(magnetReach, powerReach)
     let nutrition = 0
     for (const f of this.food.near(s, range)) {
       const d = dist2(s, f)
-      // Giants still have to aim their snout to chain powers.
-      const pickup = f.power ? Math.min(reach + 11, 50) : reach
+      const pickup = f.power ? powerReach : reach
       if (d > pickup ** 2) {
-        if (magnet && !f.power && d < (185 * magnet) ** 2) {
+        if (!f.power && d < magnetReach ** 2) {
           const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
           this.food.pull(f, s, t)
         }

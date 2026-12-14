@@ -30,7 +30,7 @@ Boost through a purple DRAIN target with your head to steal 20% of its current s
 
 Each rival can be drained once per uninterrupted Ghost effect, including extensions. A new Ghost after expiry resets the targets. Other ghosts are immune. Rivals can use the same attack, but you keep your peak score and any earned Second Chance. The three seconds of Ghost after a continue work the same way.
 
-The camera pulls back as your snake grows longer and thicker. Cruise and boost speed scale with zoom, with a gradual bonus of up to 12%. Aim your head at power-ups even when your snake is very thick.
+The camera pulls back as your snake grows longer and thicker. Cruise and boost speed scale with zoom, with a gradual bonus of up to 12%. Double your snake's thickness and you can pick up food from twice as far away. Power-ups get a little extra reach, and Magnet pulls food from beyond your pickup area.
 
 After the first three seconds, rivals anticipate your route and dash across it. Smaller rivals try to evade you. Once you have 90 points, some new rivals start closer to your size.
 

@@ -123,6 +123,41 @@ test('boost ramps up and releases, with fixed spacing and bounded turn rate', ()
     )
 })
 
+test('food, drops and powers follow head size without changing starting reach', () => {
+  for (const score of [0, 100, 5000, 20000]) {
+    const w = empty()
+    const p = w.player
+    p.score = score
+    const reach = (21 * p.radius) / 15
+    const snack = { x: p.x + reach - 0.1, y: p.y, value: 1 }
+    const pile = { x: p.x, y: p.y - reach + 0.1, value: 3, expires: 20 }
+    const missed = { x: p.x, y: p.y + reach + 0.1, value: 1 }
+    const power = { x: p.x - reach - 10.9, y: p.y, power: 'ghost' }
+    const outside = { x: p.x + reach + 11.1, y: p.y, power: 'double' }
+    w.food = new FoodGrid([snack, pile, missed, power, outside])
+    w.eat(p)
+    assert.equal(p.score, score + 4)
+    assert.equal(p.effects.ghost, POWERS.ghost)
+    assert.equal(p.effects.double, 0)
+    assert.ok(w.food.near(p, reach + 1).includes(missed))
+    assert.equal(w.food.drops.size, 0)
+  }
+})
+
+test('a giant Magnet pulls food beyond pickup range without pulling powers', () => {
+  const w = empty()
+  const p = w.player
+  p.score = 20000
+  p.activate('magnet')
+  const food = { x: p.x + p.pickupRadius + 120, y: p.y, value: 1 }
+  const power = { x: food.x, y: p.y, power: 'ghost' }
+  w.food = new FoodGrid([food, power])
+  w.eat(p)
+  assert.equal(p.score, 20000)
+  assert.equal(food.x, power.x - STEP * 450)
+  assert.equal(p.effects.ghost, 0)
+})
+
 test('food remains reachable across grid boundaries and debris expires only once', () => {
   const drop = { x: 199, y: 600, value: 3, expires: 36 }
   const far = { x: SIZE - 42, y: 200, value: 1 }
