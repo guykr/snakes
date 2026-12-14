@@ -2,7 +2,7 @@ import '@fontsource-variable/fredoka'
 import './style.css'
 import { unlock, play, setBoost, setMuted } from './audio.js'
 import { Renderer } from './render.js'
-import { palette, powers, powerIcon } from './art.js'
+import { DEATH_DURATION, palette, powers, powerIcon } from './art.js'
 import { World, STEP, BONUS_SCORE, REVIVE_SECONDS, layerStart } from './world.js'
 
 const $ = (id) => document.getElementById(id)
@@ -139,8 +139,7 @@ function start() {
   world.player.style = style
   biteUntil = 0
   renderer.zoom = null
-  renderer.particles = []
-  renderer.drains = []
+  renderer.clearEffects()
   renderer.head = null
   $('score').textContent = '0'
   $('bonus').classList.remove('ready')
@@ -183,8 +182,7 @@ $('continue').onclick = () => {
   if (state !== 'over' || !world.revive()) return
   biteUntil = 0
   renderer.head = null
-  renderer.particles = []
-  renderer.drains = []
+  renderer.clearEffects()
   renderer.zoom = null
   show('playing')
   sound('revive')
@@ -319,7 +317,7 @@ function updateBonus() {
 function feedback() {
   updateBonus()
   const p = world.player
-  // A large pile can produce hundreds of pickup events in a single frame.
+  // Overlapping trails can produce many pickup events in a single frame.
   if ($('score').textContent !== String(p.score)) $('score').textContent = p.score
   if (p.layer !== renderer.layer) {
     const descending = p.layerGrace > 0 && p.layer > renderer.layer
@@ -327,8 +325,7 @@ function feedback() {
       descending && !matchMedia('(prefers-reduced-motion: reduce)').matches ? renderer.layer : null
     if (descending) sound('dive')
     renderer.layer = p.layer
-    renderer.particles = []
-    renderer.drains = []
+    renderer.clearEffects()
     $('layer').textContent = 'Layer ' + p.layer
     $('nextLayer').textContent = '↓ at ' + layerStart(p.layer + 1).toLocaleString('en-US')
   }
@@ -372,10 +369,10 @@ function feedback() {
         biteUntil = world.time + 1.75
         sound('bite')
       }
-      if (snake.layer === p.layer) renderer.burst(snake.x, snake.y, snake.color, 30)
+      if (snake.layer === p.layer) renderer.death(snake)
       if (snake === p) {
         sound('death')
-        deathTime = 0.68
+        deathTime = DEATH_DURATION
         show('dying')
       }
     }

@@ -5,6 +5,7 @@ export const BONUS_SCORE = 100
 export const REVIVE_SECONDS = 3
 export const POWERS = { magnet: 9, double: 10, ghost: 6 }
 export const SPACE = 6
+export const DROP_LIFETIME = 36
 const START_RADIUS = 15
 const START_REACH = 21
 const SCATTER_RANGE = 940
@@ -525,11 +526,11 @@ export class World {
     const powerReach = reach + 11
     // Preserve Magnet's pull distance beyond the edge of a growing head.
     const magnetReach = magnet ? reach + (185 * magnet - START_REACH) : 0
-    const range = Math.max(magnetReach, powerReach)
+    const range = Math.max(magnetReach, powerReach, s.radius + grid.maxDropSize)
     let nutrition = 0
     for (const f of grid.near(s, range)) {
       const d = dist2(s, f)
-      const pickup = f.power ? powerReach : reach
+      const pickup = f.power ? powerReach : f.size ? Math.max(reach, s.radius + f.size) : reach
       if (d > pickup ** 2) {
         if (!f.power && d < magnetReach ** 2) {
           const t = Math.min(0.4, (STEP * 450 * magnet) / Math.sqrt(d))
@@ -589,32 +590,40 @@ export class World {
   }
 
   dropFood(s, value) {
-    // Distribute the same food budget along the actual bends of the body.
-    // Large snakes get ever denser piles, with the outer pellets spiralling
-    // around each anchor instead of landing on top of one another.
+    // Space the balls by diameter along the actual trail. Pack the same
+    // total nutrition into fewer, larger bites as the body thickens.
     const grid = this.foodAt(s.layer)
-    const count = Math.ceil(s.path.length / 3)
-    const perPile = s.score < 100 ? 1 : Math.min(30, Math.floor(s.radius / 3))
-    const piles = Math.max(1, Math.round(count / perPile))
-    const size = perPile === 1 ? 8.5 : Math.min(17, 8 + s.radius * 0.09)
-    const inside = (n) => Math.max(size, Math.min(SIZE - size, n))
-    for (let i = 0; i < piles; i++) {
-      const start = Math.round((i * count) / piles)
-      const end = Math.round(((i + 1) * count) / piles)
-      const anchor = s.path[Math.floor((start + end - 1) * 1.5)]
-      for (let j = 0; j < end - start; j++) {
-        const angle = j * 2.399963 + i
-        const offset = size * 1.08 * Math.sqrt(j)
-        grid.add({
-          x: inside(anchor.x + Math.cos(angle) * offset),
-          y: inside(anchor.y + Math.sin(angle) * offset),
-          size,
-          value,
-          color: s.color,
-          playerDrop: s === this.player,
-          expires: this.time + 36,
-        })
-      }
+    const last = s.path.length - 1
+    const budget = Math.ceil(s.path.length / 3)
+    const radius = s.radius
+    const base = Math.max(8.5, radius * 0.35)
+    const count = Math.min(budget, 1 + Math.round((last * SPACE) / (base * 1.55)))
+    const total = budget * value
+    for (let i = 0; i < count; i++) {
+      const fraction = count === 1 ? 1 : i / (count - 1)
+      const index = Math.round(fraction * last)
+      const point = s.path[index]
+      // Fan out across the local width while preserving even coverage
+      // along the body. Narrow the scatter at the tip of the tail.
+      const before = s.path[Math.max(0, index - 1)]
+      const after = s.path[Math.min(last, index + 1)]
+      const dx = after.x - before.x,
+        dy = after.y - before.y
+      const spread = Math.min(radius * 0.67, radius - START_RADIUS) * taper(fraction)
+      const phase = i * 2.399963 + s.angle
+      const offset = (spread * Math.sin(phase)) / (Math.hypot(dx, dy) || 1)
+      const size = base + Math.min(base * 0.14, base - 8.5) * Math.sin(i * 4.1)
+      const inside = (n) => Math.max(size, Math.min(SIZE - size, n))
+      grid.add({
+        x: inside(point.x - dy * offset),
+        y: inside(point.y + dx * offset),
+        size,
+        fromHead: 1 - fraction,
+        value: Math.round(((i + 1) * total) / count) - Math.round((i * total) / count),
+        color: s.color,
+        playerDrop: s === this.player,
+        expires: this.time + DROP_LIFETIME,
+      })
     }
   }
 

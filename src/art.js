@@ -1,4 +1,7 @@
-import { SPACE, taper } from './world.js'
+import { DROP_LIFETIME, SPACE, taper } from './world.js'
+export const DEATH_DURATION = 0.86
+const WAVE_DURATION = 0.58 // Fraction of the animation to travel to the tail.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 // The same candy-colored sprites are used in the picker and on the field.
 export const drainColor = '#e5a5ff'
 export const edibleColor = '#bcff48'
@@ -66,24 +69,30 @@ const glows = palette.map(([, , color]) =>
     ),
   ),
 )
-const balls = palette.map((p, i) =>
-  sprite(96, (c) => {
-    c.drawImage(glows[i], -1, -1, 2, 2)
-    c.scale(0.31, 0.31)
-    disc(c, 0, 0, 1, p[3])
+const balls = palette.map(([, light, bright, base]) =>
+  sprite(192, (c) => {
+    c.scale(0.3, 0.3)
+    disc(c, 0, 0, 3.33, shine(c, 0, 0, 3.33, [
+      [0, light],
+      [0.22, bright + 'd9'],
+      [0.39, base + '70'],
+      [0.65, bright + '24'],
+      [1, bright + '00'],
+    ]))
     disc(
       c,
       0,
-      -0.03,
-      0.88,
-      shine(c, -0.32, -0.46, 0.93, [
-        [0, '#fff'],
-        [0.25, p[1]],
-        [0.74, p[2]],
-        [1, p[3]],
+      0,
+      1.14,
+      shine(c, -0.19, -0.26, 1.14, [
+        [0, '#ffffff'],
+        [0.26, light],
+        [0.62, bright],
+        [0.8, base + 'd9'],
+        [1, base + '00'],
       ]),
     )
-    disc(c, -0.25, -0.4, 0.22, '#fff9')
+    oval(c, -0.28, -0.36, 0.29, 0.18, -0.63, '#ffffffbd')
   }),
 )
 function stamp(c, img, x, y, r, pixelScale = 1) {
@@ -93,8 +102,15 @@ function stamp(c, img, x, y, r, pixelScale = 1) {
 }
 
 export function pellet(c, f, t) {
-  const size = (f.size || (f.value > 1 ? 8.5 : 5.4)) * (1 + 0.075 * Math.sin(t * 3 + f.x))
-  stamp(c, balls[f.color], f.x, f.y, size / 0.31)
+  const pulse = Math.sin(t * 3 + (f.x + f.y) * 0.014)
+  let size = f.size ? f.size * (1 + 0.035 * pulse) : (f.value > 1 ? 8.5 : 6) * (1 + 0.075 * pulse)
+  if (f.fromHead !== undefined && f.expires - t > DROP_LIFETIME - DEATH_DURATION && !reducedMotion.matches) {
+    const age = (t - (f.expires - DROP_LIFETIME)) / DEATH_DURATION - WAVE_DURATION * f.fromHead
+    // Pop out as the skin retracts, then settle to the edible radius.
+    if (age <= 0) return
+    if (age < 0.32) size *= Math.min(1, age / 0.15) + 0.17 * Math.sin(Math.PI * age / 0.32)
+  }
+  stamp(c, balls[f.color], f.x, f.y, size / 0.3)
 }
 
 export const powers = {
@@ -319,6 +335,72 @@ function visibleTrails(s, view, stride) {
     points.push({ x: p.x, y: p.y, nx: (-dy / d) * radius, ny: (dx / d) * radius, radius, length })
   }
   return runs
+}
+
+// The food is already live. Peel away the old skin from head to tail,
+// drawing only the visible strips over the balls as the wave passes.
+export function dissolve(c, s, view, zoom, progress) {
+  const r = s.radius
+  const [, light, bright, base, dark] = palette[s.color]
+  const stride = Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE))
+  const length = Math.max(SPACE, (s.path.length - 1) * SPACE)
+  c.save()
+  for (const points of visibleTrails(s, view, stride)) {
+    let first = 0
+    const sparks = []
+    let next = 0
+    for (const p of points) {
+      const age = progress - WAVE_DURATION * (p.length / length)
+      const shrink = Math.max(0, Math.min(1, age / 0.2))
+      if (age > 0 && age < 0.4 && p.length >= next) {
+        sparks.push({ ...p, u: age / 0.4 })
+        next = p.length + r * 0.95
+      }
+      if (shrink === 1) first++
+      const scale = (1 - shrink * shrink) * (1 + 0.2 * Math.sin(Math.PI * shrink))
+      p.nx *= scale
+      p.ny *= scale
+    }
+    if (first < points.length) {
+      const skin = points.slice(Math.max(0, first - 1))
+      ribbon(c, skin, 1, 0, 0, '#06112f')
+      ribbon(c, skin, 0.94, 0, 0, dark)
+      ribbon(c, skin, 0.87, -0.055, 0, base)
+      ribbon(c, skin, 0.72, -0.11, 0, bright)
+      ribbon(c, skin, 0.27, -0.38, 0, light + '85')
+      ribbon(c, skin, 0.06, -0.6, 0, light)
+    }
+    for (const p of sparks) {
+      const u = p.u
+      c.globalAlpha = 1 - u
+      stamp(c, glows[s.color], p.x, p.y, r * 1.65)
+      const flash = r * 0.36 * Math.sin(Math.PI * u)
+      oval(c, p.x, p.y, flash, flash * 0.17, 0, '#fff')
+      oval(c, p.x, p.y, flash * 0.17, flash, 0, '#fff')
+      for (const side of [-1, 1]) {
+        const drift = side * (0.48 + 1.6 * u)
+        const x = p.x + p.nx * drift
+        const y = p.y + p.ny * drift
+        const size = r * 0.25 * Math.sin(Math.PI * u)
+        oval(c, x, y, size, size * 0.25, 0, light)
+        oval(c, x, y, size * 0.25, size, 0, '#fff')
+      }
+    }
+    c.globalAlpha = 1
+  }
+  // Expanding shockwave at the impact, scaled to the dying head.
+  if (progress < 0.55) {
+    const u = progress / 0.55
+    c.globalAlpha = (1 - u) ** 2
+    stamp(c, glows[s.color], s.x, s.y, r * (3 + 3 * u))
+    disc(c, s.x, s.y, r * (1.4 - u), '#fff')
+    c.beginPath()
+    c.arc(s.x, s.y, r * (1 + 3.5 * (2 * u - u * u)), 0, 2 * Math.PI)
+    c.lineWidth = r * (0.28 - 0.22 * u)
+    c.strokeStyle = light
+    c.stroke()
+  }
+  c.restore()
 }
 
 // Draw submerged snakes behind pickups. Their cool, muted silhouette stays

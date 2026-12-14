@@ -363,23 +363,62 @@ test('a rival cuts across the projected route then flees when edible', () => {
   assert.ok(Math.cos(rival.target) > 0.8)
 })
 
-test('a big death clusters edible food around multiple points and preserves its value', () => {
+test('big drops spread across the trail with no gaps along its length and preserve value', () => {
   const w = empty()
   w.player.score = 150
   const big = new Snake(7000, 7000, 0, 3, 500)
   w.kill(big, '')
   const drops = [...w.food.drops]
-  assert.equal(drops.length, Math.ceil(big.path.length / 3))
-  assert.ok(drops.every((f) => f.value === 3 && f.size > 8.5 && f.color === 3 && !f.power))
+  assert.equal(drops.reduce((sum, f) => sum + f.value, 0), Math.ceil(big.path.length / 3) * 3)
+  assert.ok(drops.every((f) => f.size > 8.5 && f.color === 3 && !f.power))
   const first = drops[0]
-  assert.ok(w.food.near(first, 80).length >= 12)
-  assert.ok(drops.some((f) => f.x > first.x + 1900))
-  assert.ok(drops.some((f) => Math.abs(f.y - first.y) > 20))
+  assert.equal(first.x, big.path[0].x)
+  assert.equal(drops.at(-1).x, big.x)
+  assert.ok(drops.some((f) => f.y > big.y + big.radius / 2))
+  assert.ok(drops.some((f) => f.y < big.y - big.radius / 2))
+  for (let i = 1; i < drops.length; i++) {
+    const dx = drops[i].x - drops[i - 1].x
+    assert.ok(dx > 0 && dx <= drops[i].size + drops[i - 1].size)
+  }
   const eater = new Snake(first.x, first.y, 0, 1, 150)
   w.eat(eater)
   assert.ok(eater.score > 150)
   w.food.expire(36)
   assert.equal(w.food.drops.size, 0)
+  assert.equal(w.food.maxDropSize, 0)
+})
+
+test('a giant leaves larger balls along bends and a bite preserves the remaining two thirds', () => {
+  const w = empty()
+  const giant = new Snake(12000, 12000, 0, 1, 3041, 3000)
+  const hunter = new Snake(8000, 8000, 0, 2, 9400, 200)
+  const bend = 900
+  giant.path.forEach((point, i) => {
+    const a = (i * 6) / bend
+    point.x = 12000 + bend * Math.cos(a)
+    point.y = 12000 + bend * Math.sin(a)
+  })
+  Object.assign(giant, giant.path.at(-1))
+  w.kill(giant, '', hunter)
+  const grid = w.foodAt(4)
+  const drops = [...grid.drops]
+  const share = Math.ceil(giant.path.length / 3)
+  assert.equal(hunter.score, 9400 + share)
+  assert.equal(drops.reduce((sum, f) => sum + f.value, 0), share * 2)
+  assert.ok(drops.length < share)
+  for (const f of drops) {
+    assert.ok(f.size > 25)
+    assert.ok(Math.abs(Math.hypot(f.x - 12000, f.y - 12000) - bend) < giant.radius)
+  }
+  const ball = drops[0]
+  const eater = new Snake(0, 0, 0, 0, 2400, 50)
+  // Use the largest ball and a smaller head to exercise edge contact.
+  const largest = drops.find((f) => f.size === grid.maxDropSize)
+  eater.x = largest.x + Math.max(eater.pickupRadius, eater.radius + largest.size) - 0.1
+  eater.y = largest.y
+  w.eat(eater)
+  assert.ok(!grid.drops.has(largest))
+  assert.ok(grid.drops.has(ball))
 })
 
 test('arena has 360 scattered powers and one opening pickup', () => {

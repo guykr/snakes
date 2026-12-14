@@ -13,6 +13,8 @@ export class FoodGrid {
     this.populated = new Set()
     this.cells = new Map()
     this.drops = new Set()
+    // Conservative bound for contact and viewport queries on this layer.
+    this.maxDropSize = 0
     this.tiles = new Map()
     for (const f of items) this.add(f)
   }
@@ -48,13 +50,19 @@ export class FoodGrid {
     const k = key(index(f.x), index(f.y))
     if (!this.cells.has(k)) this.cells.set(k, new Set())
     this.cells.get(k).add(f)
-    if (f.expires) this.drops.add(f)
+    if (f.expires) {
+      this.drops.add(f)
+      this.maxDropSize = Math.max(this.maxDropSize, f.size || 0)
+    }
   }
 
   remove(f) {
     this.tiles.delete(tileKey(f))
     this.cells.get(key(index(f.x), index(f.y))).delete(f)
-    if (f.expires) this.drops.delete(f)
+    if (f.expires) {
+      this.drops.delete(f)
+      if (!this.drops.size) this.maxDropSize = 0
+    }
   }
 
   pull(f, s, fraction) {

@@ -6,7 +6,7 @@ A single-player browser game with free steering, 32 computer-controlled rivals, 
 
 Your current score sets your layer. Start on Layer 1 and descend at **150**, **600**, **2,400**, **9,600** points and every fourfold increase after that. The top-right indicator shows the next threshold. Losing points to a Ghost can lift you back up. The shrinking ring gives you 1.2 seconds to clear other snakes on arrival in either direction. Borders always remain lethal.
 
-Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and death piles stay within their own layer. The crown and radar track your current layer.
+Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and food trails stay within their own layer. The crown and radar track your current layer.
 
 ## Play
 
@@ -18,7 +18,7 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 | Mouse | Point where you want to go | Hold a mouse button |
 | Touch | Drag anywhere | Hold a second finger down |
 
-Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. Defeated snakes leave food along their trails for 36 seconds. At 100 points and above, the trail becomes a series of large food piles.
+Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. A defeated snake dissolves from head to tail, leaving a glowing trail of food for 36 seconds. Thicker snakes leave larger balls worth more points, scattered across the width of their bodies.
 
 Earn **100 points at normal speed** for one Second Chance per run. Boosting pauses the meter. Points earned during boost still grow your snake and count toward your score, but never fill the meter. Release boost to resume from where you left off.
 

@@ -1,7 +1,17 @@
 import { diveFrame, drawWake } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky } from './sky.js'
-import { drainColor, edibleColor, deepSnake, snakeArt, pellet, powerIcon, palette } from './art.js'
+import {
+  DEATH_DURATION,
+  drainColor,
+  edibleColor,
+  deepSnake,
+  dissolve,
+  snakeArt,
+  pellet,
+  powerIcon,
+  palette,
+} from './art.js'
 import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
@@ -110,8 +120,7 @@ export class Renderer {
     this.pixelLimit = 3600000
     this.slowFrames = 0
     this.compact = false
-    this.particles = []
-    this.drains = []
+    this.clearEffects()
     this.tiles = new Map()
     this.resize()
   }
@@ -255,8 +264,14 @@ export class Renderer {
     )
   }
 
+  clearEffects() {
+    this.particles = []
+    this.drains = []
+    this.deaths = []
+  }
+
   burst(x, y, color, n) {
-    // A single bite through a large pile can trigger hundreds of pickups.
+    // A single bite through overlapping trails can trigger many pickups.
     n = Math.min(n, 400 - this.particles.length)
     for (let j = 0; j < n; j++) {
       const a = Math.random() * tau,
@@ -275,6 +290,12 @@ export class Renderer {
   drain(event) {
     this.burst(event.x, event.y, 3, 21)
     this.drains.push({ ...event, age: 0 })
+  }
+
+  death(snake) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    this.deaths.push({ snake, age: 0 })
+    this.burst(snake.x, snake.y, snake.color, 20)
   }
 
   drawDrains(player, dt, z) {
@@ -331,9 +352,12 @@ export class Renderer {
 
   drawFood(food, x, y, z, t, player) {
     const { w, h, c, dpr } = this
+    const margin = Math.max(64, food.maxDropSize * 4.2)
+    const rx = w / (2 * z) + margin,
+      ry = h / (2 * z) + margin
     if (z > (this.compact ? 0.38 : 0.24)) {
       this.tiles.clear()
-      for (const f of food.near({ x, y }, (w / 2 + 60) / z, (h / 2 + 60) / z)) {
+      for (const f of food.near({ x, y }, rx, ry)) {
         if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
         else pellet(c, f, t)
       }
@@ -343,13 +367,11 @@ export class Renderer {
     // At distant zoom most food is only a pixel or two across. Cache the
     // food and the subpixel pulse of its glow at a stable resolution.
     const scale = z * dpr > 0.31 ? 0.5 : z * dpr > 0.15 ? 0.25 : 0.125
-    const pad = 64 // Include the glow of the largest drop across tile edges.
+    const pad = 64
     const side = TILE + 2 * pad
     // A Magnet can dirty many tiles every tick. Batch distant changes on
     // slow devices, but always redraw within pickup range of the player.
     const live = side / 2 + player.pickupRadius + player.speed * 0.1
-    const rx = w / (2 * z) + pad,
-      ry = h / (2 * z) + pad
     const next = new Map()
     const right = Math.min(x + rx, SIZE),
       bottom = Math.min(y + ry, SIZE)
@@ -366,6 +388,12 @@ export class Renderer {
           canvas.width = canvas.height = side * scale
           tile = { canvas, scale }
         }
+        // Large balls and their halos can span several tiles. Draw them
+        // directly so they stay round and respond immediately to Magnet.
+        if (tile.source !== items) {
+          tile.source = items
+          tile.balls = items.filter((f) => f.size)
+        }
         const nearby =
           Math.abs(left + side / 2 - player.x) < live && Math.abs(top + side / 2 - player.y) < live
         const refresh = !this.compact || nearby || tile.food !== food || t - tile.time >= 0.1
@@ -377,12 +405,18 @@ export class Renderer {
           tile.food = food
           tile.time = t
           for (const f of items) {
+            if (f.size) continue
             if (f.power) powerIcon(ctx, f.power, f.x, f.y, 16, 0)
             else pellet(ctx, f, 0)
           }
         }
         next.set(key, tile)
         c.drawImage(tile.canvas, left, top, side, side)
+      }
+    }
+    for (const tile of next.values()) {
+      for (const f of tile.balls) {
+        if (Math.abs(f.x - x) <= rx && Math.abs(f.y - y) <= ry) pellet(c, f, t)
       }
     }
     this.tiles = next
@@ -488,7 +522,17 @@ export class Renderer {
       }
     }
     if (dive) c.globalAlpha = 1 - dive.opacity
-    this.drawFood(world.food, x, y, z, t, p)
+    // The simulation freezes on player death. Keep the food reveal and
+    // the dissolving skin in sync until the results screen appears.
+    const dying = p.dead && this.deaths.find((effect) => effect.snake === p)
+    this.drawFood(world.food, x, y, z, t + (dying ? dying.age + dt : 0), p)
+    for (let i = this.deaths.length - 1; i >= 0; i--) {
+      const effect = this.deaths[i]
+      const s = effect.snake
+      effect.age += dt
+      if (effect.age >= DEATH_DURATION || s.layer !== p.layer) this.deaths.splice(i, 1)
+      else if (inView(s)) dissolve(c, s, view, z, effect.age / DEATH_DURATION)
+    }
     if (dive) c.globalAlpha = 1
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
