@@ -33,6 +33,8 @@ The longest snake in each layer wears its crown. A snake at least three times as
 
 The field starts with 360 scattered power-ups and one on your opening path. Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
 
+Each active power appears just behind your snake’s head. During its final three seconds, its symbol flickers and a white ring counts down. With reduced motion enabled, only the ring changes.
+
 - Magnet adds 9 seconds. Repeated pickups multiply pull speed and range by 1.5 each, up to 2.25× the original magnet.
 - Double growth adds 10 seconds. The multiplier rises from 2× to 4× to 8× and applies to food, trails, and bites.
 - Ghost adds 6 seconds of safe passage through rivals. The border remains lethal.

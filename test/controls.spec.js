@@ -395,3 +395,41 @@ test('boosting into a repeller starts a timed float and restores the depth indic
   await expect(page.locator('#depth')).toHaveClass(/entering/)
   await expect(page.locator('#finish')).toBeHidden()
 })
+
+test('neck badges pulse independently, stop on extension and respect reduced motion', async ({ page }) => {
+  const sample = () =>
+    page.evaluate(async () => {
+      const { Snake } = await import('/src/world.js')
+      const { snakePowers } = await import('/src/art.js')
+      const p = new Snake(240, 60, 0, 0)
+      for (const type of ['magnet', 'double', 'ghost']) p.activate(type)
+      const c = document.createElement('canvas').getContext('2d')
+      // Sample the centers on a straight neck, away from the countdown rings.
+      const draw = () => {
+        c.clearRect(0, 0, 300, 150)
+        snakePowers(c, p, 1)
+        return [212, 187, 161].map((x) => c.getImageData(x, 60, 1, 1).data[3])
+      }
+      const steady = draw()
+      p.effects.double = 2.75
+      const dim = draw()
+      p.effects.double = 2.5
+      const bright = draw()
+      p.effects.double = 1.75
+      p.activate('double')
+      const extended = draw()
+      p.effects.ghost = 0
+      return { steady, dim, bright, extended, expired: draw() }
+    })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { steady, dim, bright, extended, expired } = await sample()
+  expect(steady).toEqual([255, 255, 255])
+  expect(dim[0]).toBe(255)
+  expect(dim[1]).toBeLessThan(150)
+  expect(dim[2]).toBe(255)
+  expect(bright).toEqual(steady)
+  expect(extended).toEqual(steady)
+  expect(expired).toEqual([255, 255, 0])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await sample()).dim).toEqual(steady)
+})

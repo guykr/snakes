@@ -8,6 +8,7 @@ import {
   deepSnake,
   dissolve,
   snakeArt,
+  snakePowers,
   obstacleArt,
   pellet,
   powerIcon,
@@ -656,6 +657,7 @@ export class Renderer {
           c.stroke()
           c.restore()
         }
+        if (s === p) snakePowers(c, s, z, dive, this.dpr)
       }
     }
     // Draw solid hazards above trails so a coiled rival can't hide spikes.

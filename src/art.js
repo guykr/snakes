@@ -195,6 +195,7 @@ export const powers = {
   double: ['Double growth', 2],
   ghost: ['Ghost', 3],
 }
+
 export function powerIcon(c, type, x, y, r, t) {
   const i = powers[type][1]
   const [, light, bright, base, dark] = palette[i]
@@ -219,13 +220,18 @@ export function powerIcon(c, type, x, y, r, t) {
       [1, dark],
     ]),
   )
+  powerGlyph(c, type, dark, 2)
+  c.restore()
+}
+
+function powerGlyph(c, type, dark, multiplier) {
   c.fillStyle = '#fff'
   if (type === 'double') {
     c.fillStyle = '#5c2a01'
     c.scale(0.01, 0.01)
     c.font = '700 99px "Fredoka Variable", sans-serif'
     c.textAlign = 'center'
-    c.fillText('2×', 0, 33)
+    c.fillText(multiplier + '×', 0, 33)
   } else if (type === 'magnet') {
     c.rotate(0.6)
     c.lineWidth = 0.29
@@ -245,6 +251,93 @@ export function powerIcon(c, type, x, y, r, t) {
     for (let j = 1; j <= 6; j++) c.lineTo(0.5 - j / 6, j % 2 ? 0.38 : 0.55)
     c.fill()
     for (const d of [-1, 1]) disc(c, d * 0.19, -0.07, 0.095, dark)
+  }
+}
+
+// The neck badges have a dark bezel instead of a pickup's floating ring.
+// Cache each symbol once, including the three possible Growth strengths.
+const badges = new Map()
+function powerBadge(type, multiplier) {
+  const key = type === 'double' ? multiplier : type
+  if (!badges.has(key)) {
+    const [, light, bright, base, dark] = palette[powers[type][1]]
+    const badge = sprite(128, (c) => {
+      disc(c, 0, 0, 1, '#040b26')
+      disc(c, 0, 0, 0.89, light)
+      disc(c, 0, 0, 0.79, shine(c, -0.15, -0.45, 0.82, [
+        [0, bright],
+        [0.68, base],
+        [1, dark],
+      ]))
+      c.scale(1.03, 1.03)
+      powerGlyph(c, type, dark, multiplier)
+    })
+    badges.set(key, badge)
+  }
+  return badges.get(key)
+}
+
+const warningSeconds = 3
+const powerTypes = Object.keys(powers)
+
+// Sample the same trail the neck follows, including the fractional step
+// between the newest sample and the head. Only three positions are needed.
+function badgePosition(s, distance, size, dive) {
+  const path = s.path
+  const last = path.at(-1)
+  const lead = Math.hypot(s.x - last.x, s.y - last.y)
+  const index = path.length - 1 - (distance - lead) / SPACE
+  if (index < 0 || index >= path.length - 1) return null
+  const j = Math.floor(index)
+  const a = path[j]
+  const b = path[j + 1]
+  const scale = dive ? dive.scaleAt(distance) : 1
+  return {
+    x: s.x + (a.x + (b.x - a.x) * (index - j) - s.x) * scale,
+    y: s.y + (a.y + (b.y - a.y) * (index - j) - s.y) * scale,
+    radius: size * scale,
+  }
+}
+
+export function snakePowers(c, s, zoom, dive, dpr = 1) {
+  const active = powerTypes.filter((type) => s.effects[type])
+  if (!active.length) return
+  const r = s.radius
+  let size = Math.min(r * 0.94, Math.max(10 / zoom, r * 0.68))
+  const slots = []
+  // Compress the spacing in a tight coil, keeping the eyes and symbols clear.
+  for (let attempt = 0; attempt < 7; attempt++) {
+    slots.length = 0
+    let distance = r * 1.18 + size
+    for (const type of active) {
+      const p = badgePosition(s, distance, size, dive)
+      if (!p || Math.hypot(p.x - s.x, p.y - s.y) < 0.8 * r + p.radius * 0.8) break
+      if (slots.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < p.radius + q.radius)) break
+      slots.push({ ...p, type })
+      distance += size * 2.5
+    }
+    if (slots.length === active.length) break
+    size *= 0.86
+  }
+  c.save()
+  for (const { type, x, y, radius } of slots) {
+    const left = s.effects[type]
+    const warning = left <= warningSeconds
+    const alpha = warning && !reducedMotion.matches
+      ? 0.61 + 0.39 * Math.cos(4 * Math.PI * left)
+      : 1
+    c.globalAlpha = alpha
+    stamp(c, glows[powers[type][1]], x, y, radius * 1.8, zoom * dpr)
+    stamp(c, powerBadge(type, s.growthMultiplier), x, y, radius, zoom * dpr)
+    if (warning) {
+      // The draining ring also gives a steady cue with reduced motion.
+      c.globalAlpha = 1
+      c.beginPath()
+      c.arc(x, y, radius * 0.94, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left / warningSeconds)
+      c.strokeStyle = '#fff'
+      c.lineWidth = 1.6 / zoom
+      c.stroke()
+    }
   }
   c.restore()
 }
