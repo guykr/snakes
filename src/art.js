@@ -280,9 +280,15 @@ function powerBadge(type, multiplier) {
 const warningSeconds = 3
 const powerTypes = Object.keys(powers)
 
-// Sample the same trail the neck follows, including the fractional step
-// between the newest sample and the head. Only three positions are needed.
-function badgePosition(s, distance, size, dive) {
+function powerAlpha(left) {
+  return left <= warningSeconds && !reducedMotion.matches
+    ? 0.61 + 0.39 * Math.cos(4 * Math.PI * left)
+    : 1
+}
+
+// Fixed-distance samples keep effects attached through turns and dives
+// without walking the full length of a giant.
+function neckPoint(s, distance, size, dive) {
   const path = s.path
   const last = path.at(-1)
   const lead = Math.hypot(s.x - last.x, s.y - last.y)
@@ -295,8 +301,98 @@ function badgePosition(s, distance, size, dive) {
   return {
     x: s.x + (a.x + (b.x - a.x) * (index - j) - s.x) * scale,
     y: s.y + (a.y + (b.y - a.y) * (index - j) - s.y) * scale,
+    nx: (a.y - b.y) / SPACE,
+    ny: (b.x - a.x) / SPACE,
     radius: size * scale,
   }
+}
+
+function neonStroke(c, width, color, core) {
+  c.lineWidth = width
+  c.strokeStyle = color
+  c.stroke()
+  c.lineWidth = width * 0.38
+  c.strokeStyle = core
+  c.stroke()
+}
+
+function magnetStreams(c, s, t, r) {
+  c.save()
+  c.translate(s.x, s.y)
+  c.scale(r, r)
+  const reach = 2.8 + 0.8 * s.magnetMultiplier
+  for (let i = 0; i < 8; i++) {
+    const u = (t * 1.25 + i * 0.375) % 1
+    const a = i * Math.PI / 4 + t * 0.8 + u * u
+    const d = 1.12 + reach * (1 - u)
+    const x = d * Math.cos(a), y = d * Math.sin(a)
+    c.globalAlpha = powerAlpha(s.effects.magnet) * Math.sin(Math.PI * u)
+    c.beginPath()
+    c.moveTo(x, y)
+    c.quadraticCurveTo(
+      (d + 0.42) * Math.cos(a - 0.17), (d + 0.42) * Math.sin(a - 0.17),
+      (d + 0.94) * Math.cos(a - 0.23), (d + 0.94) * Math.sin(a - 0.23),
+    )
+    neonStroke(c, 0.15, '#ff247fc9', '#ffcaec')
+    stamp(c, glows[1], x, y, 0.76, r)
+    disc(c, x, y, 0.13, '#fff4fd')
+  }
+  c.restore()
+}
+
+function growthWaves(c, s, t, dive) {
+  const count = 1 + Math.log2(s.growthMultiplier)
+  for (let i = 0; i < count; i++) {
+    const u = (t * 0.8 + i / count) % 1
+    const p = neckPoint(s, (1.2 + 10 * u) * s.radius, s.radius, dive)
+    if (!p) continue
+    c.save()
+    c.globalAlpha = powerAlpha(s.effects.double) * Math.sin(u * Math.PI)
+    const x = p.nx * p.radius, y = p.ny * p.radius
+    c.transform(x, y, -y, x, p.x, p.y)
+    c.beginPath()
+    c.moveTo(-1, -0.23)
+    c.quadraticCurveTo(0, 0.7, 1, -0.23)
+    neonStroke(c, 0.31, '#ff9e07b8', '#fffcaf')
+    for (const side of [-1, 1]) {
+      const at = side * (1.08 + 0.88 * u)
+      stamp(c, glows[2], at, 0, 0.88, p.radius)
+      c.fillStyle = '#fffba6'
+      c.fillRect(at - 0.26, -0.07, 0.52, 0.14)
+      c.fillRect(at - 0.07, -0.26, 0.14, 0.52)
+    }
+    c.restore()
+  }
+}
+
+function ghostTrails(c, s, t, dive) {
+  const phase = t * 7
+  c.globalAlpha = powerAlpha(s.effects.ghost)
+  for (const side of [-1, 1]) {
+    c.beginPath()
+    for (let j = 0; j <= 24; j++) {
+      const u = j / 24
+      const p = neckPoint(s, (0.6 + 10 * u) * s.radius, s.radius, dive)
+      if (!p) break
+      const swell = Math.sin(phase - 10 * u + side)
+      const offset = side * p.radius * (1.22 + u * (0.48 + 0.38 * swell))
+      const x = p.x + p.nx * offset, y = p.y + p.ny * offset
+      c.lineTo(x, y)
+      if (j % 3 === 0) stamp(c, glows[3], x, y, p.radius * (0.96 + 0.34 * swell))
+    }
+    neonStroke(c, s.radius * (s.boost ? 0.34 : 0.2), '#a449ffe0', s.boost ? '#fff' : '#f6c5ff')
+  }
+}
+
+export function powerEffects(c, s, t, dive) {
+  const { ghost, double, magnet } = s.effects
+  if (reducedMotion.matches || !(ghost || double || magnet)) return
+  c.save()
+  c.lineCap = c.lineJoin = 'round'
+  if (ghost) ghostTrails(c, s, t, dive)
+  if (double) growthWaves(c, s, t, dive)
+  if (magnet) magnetStreams(c, s, t, s.radius * (dive ? dive.scaleAt(0) : 1))
+  c.restore()
 }
 
 export function snakePowers(c, s, zoom, dive, dpr = 1) {
@@ -310,7 +406,7 @@ export function snakePowers(c, s, zoom, dive, dpr = 1) {
     slots.length = 0
     let distance = r * 1.18 + size
     for (const type of active) {
-      const p = badgePosition(s, distance, size, dive)
+      const p = neckPoint(s, distance, size, dive)
       if (!p || Math.hypot(p.x - s.x, p.y - s.y) < 0.8 * r + p.radius * 0.8) break
       if (slots.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < p.radius + q.radius)) break
       slots.push({ ...p, type })
@@ -323,10 +419,7 @@ export function snakePowers(c, s, zoom, dive, dpr = 1) {
   for (const { type, x, y, radius } of slots) {
     const left = s.effects[type]
     const warning = left <= warningSeconds
-    const alpha = warning && !reducedMotion.matches
-      ? 0.61 + 0.39 * Math.cos(4 * Math.PI * left)
-      : 1
-    c.globalAlpha = alpha
+    c.globalAlpha = powerAlpha(left)
     stamp(c, glows[powers[type][1]], x, y, radius * 1.8, zoom * dpr)
     stamp(c, powerBadge(type, s.growthMultiplier), x, y, radius, zoom * dpr)
     if (warning) {

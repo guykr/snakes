@@ -49,6 +49,35 @@ export function liftFrame(player, from) {
   }
 }
 
+// The leading edge follows the same ease-out as the physical wave. Keep
+// the origin fixed on the field as the camera follows the diving snake.
+export function drawImpact(c, wave, zoom) {
+  const { x, y, progress: u, range } = wave
+  const r = range * (1 - (1 - u) ** 2)
+  c.save()
+  c.translate(x, y)
+  c.globalAlpha *= 1 - u * u
+  c.lineCap = 'round'
+  c.beginPath()
+  c.arc(0, 0, r, 0, tau)
+  c.lineWidth = (18 - 12 * u) / zoom
+  c.strokeStyle = '#24deff47'
+  c.stroke()
+  c.lineWidth = (3 - 2 * u) / zoom
+  c.strokeStyle = '#dfffff'
+  c.stroke()
+  c.beginPath()
+  for (let i = 0; i < 20; i++) {
+    const a = i * tau / 20
+    const end = r * (1.03 + 0.16 * Math.sin(i * 5) ** 2)
+    c.moveTo(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92)
+    c.lineTo(Math.cos(a) * end, Math.sin(a) * end)
+  }
+  c.strokeStyle = '#85faff'
+  c.stroke()
+  c.restore()
+}
+
 // A wake of bubbles and concentric waves rushes past the camera.
 // Work in screen pixels so a late-game dive costs the same as the first.
 export function drawWake(c, u, radius, span) {

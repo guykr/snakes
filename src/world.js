@@ -11,6 +11,9 @@ const START_RADIUS = 15
 const START_REACH = 21
 const SCATTER_RANGE = 940
 export const LAYER_GRACE = 1.2
+const LANDING_DELAY = 0.4 // Match the head reaching full depth in diveFrame.
+const WAVE_SECONDS = 0.52
+const PUSH_SECONDS = 0.3
 export const FLOAT_SECONDS = 5
 const FIRST_DIVE = 150
 export const layerStart = (layer) => (layer === 1 ? 0 : FIRST_DIVE * 4 ** (layer - 2))
@@ -105,6 +108,8 @@ export class Snake {
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
     this.layerGrace = 0
+    this.descending = false
+    this.push = null
     this.pace = this.targetPace
     this.speed = 158 * this.pace
     this.dashUntil = 0
@@ -162,8 +167,45 @@ export class Snake {
     if (!delta) return
     const previous = this.layer
     this.score += delta
-    // Allow time to steer clear if the destination is already occupied.
-    if (this.layer !== previous) this.layerGrace = LAYER_GRACE
+    this.arrive(previous)
+  }
+
+  arrive(previous) {
+    if (this.layer === previous) return
+    this.layerGrace = LAYER_GRACE
+    this.descending = this.layer > previous
+    this.push = null
+  }
+
+  // Move the entire trail together to preserve sample spacing and hit tests.
+  drift(obstacles) {
+    const push = this.push
+    push.age += STEP
+    if (push.age <= 0) return
+    const remaining = Math.max(0, 1 - push.age / PUSH_SECONDS)
+    const fraction = push.remaining - remaining * remaining
+    push.remaining = remaining * remaining
+    if (!remaining) this.push = null
+    const dx = push.dx * fraction, dy = push.dy * fraction
+    const x = this.x + dx, y = this.y + dy
+    // A wave can't force a head through a wall or into a spike.
+    if (
+      Math.min(x, y, SIZE - x, SIZE - y) <= this.radius + SPACE ||
+      obstacles?.contact({ x, y }, this.radius)
+    ) {
+      this.push = null
+      return
+    }
+    this.x = x
+    this.y = y
+    this.minX += dx
+    this.maxX += dx
+    this.minY += dy
+    this.maxY += dy
+    for (const p of this.path) {
+      p.x += dx
+      p.y += dy
+    }
   }
 
   canContact(other) {
@@ -203,9 +245,9 @@ export class Snake {
       this.floatLeft -= dt
       if (this.floatLeft < 1e-9) {
         this.floatLeft = 0
-        const home = layerForScore(this.score)
-        if (this.layer !== home) this.layerGrace = LAYER_GRACE
-        this.layer = home
+        const previous = this.layer
+        this.layer = layerForScore(this.score)
+        this.arrive(previous)
       }
     }
     for (const k in this.effects) {
@@ -312,6 +354,7 @@ export class World {
     this.fields = new Map([[1, new FoodGrid()]])
     this.obstacleFields = new Map()
     this.events = []
+    this.waves = []
     this.respawns = []
     this.time = 0
     this.tick = 0
@@ -360,8 +403,9 @@ export class World {
     if (Math.cos(incoming) <= 0 || s.recoil > 0) return
     if (s === this.player && s.boost && !s.floatLeft) {
       s.floatLeft = FLOAT_SECONDS
+      const previous = s.layer
       s.layer--
-      s.layerGrace = LAYER_GRACE
+      s.arrive(previous)
       this.events.push({ type: 'lift', obstacle })
       return
     }
@@ -675,16 +719,63 @@ export class World {
     }
   }
 
+  land(source) {
+    source.descending = false
+    const { x, y, layer, radius } = source
+    const range = radius * 10
+    const stride = Math.max(1, Math.floor(radius * 0.4 / SPACE))
+    this.waves.push({ x, y, layer, range, progress: 0 })
+    for (const s of this.snakes) {
+      if (s === source || s.dead || s.layer !== layer) continue
+      if (s.descending && s.layerGrace > LAYER_GRACE - LANDING_DELAY) continue
+      if (s.maxX < x - range || s.minX > x + range || s.maxY < y - range || s.minY > y + range)
+        continue
+
+      // Probe a crossing body once at impact, even if its head is far away.
+      let nearest = s
+      let best = dist2(s, source)
+      let sample = -1
+      for (let j = s.path.length - 1; j >= 0; j -= stride) {
+        const d = dist2(s.path[j], source)
+        if (d < best) {
+          best = d
+          nearest = s.path[j]
+          sample = j
+        }
+      }
+      if (best >= range * range) continue
+      const distance = Math.sqrt(best)
+      // For an exact overlap, slide sideways instead of along the trail.
+      const angle = distance < radius * 0.25
+        ? (sample > 0 ? heading(s.path[sample - 1], nearest) : s.angle) + Math.PI / 2
+        : heading(source, nearest)
+      const strength = radius * 5 * (1 - distance / range)
+      s.push = {
+        dx: Math.cos(angle) * strength,
+        dy: Math.sin(angle) * strength,
+        // Invert the rendered wave's ease-out so the push starts at the rim.
+        age: -WAVE_SECONDS * (1 - Math.sqrt(1 - distance / range)),
+        remaining: 1,
+      }
+    }
+  }
+
   step() {
     if (this.player.dead) return
     this.time += STEP
     this.tick++
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wave = this.waves[i]
+      wave.progress += STEP / WAVE_SECONDS
+      if (wave.progress >= 1) this.waves.splice(i, 1)
+    }
     for (const s of this.snakes) {
       if (s !== this.player && (s.think -= STEP) <= 0) {
         this.steer(s)
         s.think = rand(0.08, 0.14) / Math.min(2, s.pace)
       }
       s.move(STEP, s === this.player)
+      if (s.push) s.drift(this.obstaclesAt(s.layer))
       if (!s.layerGrace) {
         const obstacle = this.obstaclesAt(s.layer)?.contact(s, s.radius)
         if (obstacle?.type === 'repeller') this.repel(s, obstacle)
@@ -738,6 +829,9 @@ export class World {
         this.snakes.splice(i, 1)
         this.respawns.push(this.time + 1)
       }
+    }
+    for (const s of this.snakes) {
+      if (s.descending && s.layerGrace <= LAYER_GRACE - LANDING_DELAY) this.land(s)
     }
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       if (this.respawns[i] <= this.time) {

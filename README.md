@@ -8,6 +8,8 @@ Your current score sets your layer. Start on Layer 1 and descend at **150**, **6
 
 Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and food trails stay within their own layer. The crown and radar track your current layer.
 
+When you or a rival lands on a deeper layer, a blue shockwave pushes nearby snakes away on that layer. It reaches about five snake widths from the landing point and hits hardest near the center. A return dive after floating also creates a wave. Rising to a shallower layer does not.
+
 Two obstacles appear from Layer 2 onward. Only your head triggers them.
 
 - **Cyan repellers** bounce snakes away. Hold boost as you hit one to float up exactly one layer for five seconds. You can eat and hunt there. When the countdown ends, you dive to the layer for your current score. Another repeller during the float just bounces you away.
@@ -33,7 +35,7 @@ The longest snake in each layer wears its crown. A snake at least three times as
 
 The field starts with 360 scattered power-ups and one on your opening path. Power-ups work together. Each pickup adds its full duration to the time remaining. The combined strength lasts until that power's timer runs out, then starts fresh on the next pickup.
 
-Each active power appears just behind your snake’s head. During its final three seconds, its symbol flickers and a white ring counts down. With reduced motion enabled, only the ring changes.
+Pink sparks spiral toward your head for Magnet. Gold bands travel down your body for Growth, and violet trails brighten when you boost with Ghost. These effects stack. Each effect and its neck badge flicker during its own final three seconds while a white ring counts down. Reduced motion keeps the badges and countdown rings and disables the power animations.
 
 - Magnet adds 9 seconds. Repeated pickups multiply pull speed and range by 1.5 each, up to 2.25× the original magnet.
 - Double growth adds 10 seconds. The multiplier rises from 2× to 4× to 8× and applies to food, trails, and bites.

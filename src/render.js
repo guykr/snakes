@@ -1,4 +1,4 @@
-import { diveFrame, liftFrame, drawWake } from './dive.js'
+import { diveFrame, liftFrame, drawWake, drawImpact } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky, shadeSky } from './sky.js'
 import {
@@ -8,6 +8,7 @@ import {
   deepSnake,
   dissolve,
   snakeArt,
+  powerEffects,
   snakePowers,
   obstacleArt,
   pellet,
@@ -628,6 +629,9 @@ export class Renderer {
       else if (inView(s)) dissolve(c, s, view, z, effect.age / DEATH_DURATION)
     }
     if (dive) c.globalAlpha = 1
+    for (const wave of world.waves) {
+      if (wave.layer === p.layer && visible(wave, wave.range * z * 1.2)) drawImpact(c, wave, z)
+    }
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
       if (s.layer !== p.layer) continue
@@ -657,7 +661,10 @@ export class Renderer {
           c.stroke()
           c.restore()
         }
-        if (s === p) snakePowers(c, s, z, dive, this.dpr)
+        if (s === p) {
+          powerEffects(c, s, t, dive)
+          snakePowers(c, s, z, dive, this.dpr)
+        }
       }
     }
     // Draw solid hazards above trails so a coiled rival can't hide spikes.

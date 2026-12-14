@@ -58,11 +58,14 @@ test('a boosted launch lets you eat on the upper layer and land at your updated 
   for (let i = 1; i < Math.round(FLOAT_SECONDS / STEP); i++) w.step()
   assert.equal(p.layer, 1)
   assert.equal(liftFrame(p, 2), null)
+  assert.equal(w.waves.length, 0)
   w.step()
   assert.equal(p.floatLeft, 0)
   assert.equal(p.layer, 3)
   assert.equal(p.layerGrace, LAYER_GRACE)
   assert.ok(diveFrame(p, 1))
+  for (let i = 0; i < 55; i++) w.step()
+  assert.deepEqual(w.waves.map((wave) => wave.layer), [3])
 })
 
 test('a second ram during a float cannot chain lifts or restart the clock', () => {

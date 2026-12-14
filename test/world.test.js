@@ -687,9 +687,77 @@ test('arrival protection ends and an overlapping same-layer rival becomes solid'
   assert.equal(p.hits(deep), false)
   for (let i = 0; i < Math.round(LAYER_GRACE / STEP) - 1; i++) w.step()
   assert.ok(!p.dead && p.layerGrace > 0)
+  assert.ok(Math.hypot(p.x - deep.x, p.y - deep.y) > p.radius + deep.radius)
+  // The landing separated them. Re-enter the player's path as grace ends.
+  const returning = new Snake(p.x, p.y, p.angle, 1, 151)
+  returning.think = 5
+  w.snakes[1] = returning
+  assert.equal(p.hits(returning), false)
   w.step()
   w.step()
   assert.ok(p.dead)
+})
+
+test('a dive pushes crossing bodies apart only on the destination layer', () => {
+  const w = empty()
+  const x = SIZE / 2, y = x
+  const p = w.player = new Snake(x, y, 0, 0, 149)
+  const above = new Snake(x, y - 95, 0, 1, 100)
+  const below = new Snake(x, y + 95, 0, 2, 620)
+  const near = new Snake(x, y - 95, 0, 3, 180)
+  const crossing = new Snake(x + 550, y + 95, 0, 4, 180)
+  const far = new Snake(x, y + 650, 0, 5, 180)
+  w.snakes = [p, above, below, near, crossing, far]
+  for (const s of w.snakes) s.think = 5
+  w.food.add({ x, y, value: 1, expires: 20 })
+  for (let i = 0; i < 30; i++) w.step()
+  assert.equal(w.waves.length, 0)
+  for (let i = 0; i < 32; i++) w.step()
+  assert.equal(w.waves.length, 1)
+  assert.equal(w.waves[0].layer, 2)
+  const midway = near.y
+  assert.ok(midway < y - 95)
+  for (let i = 0; i < 55; i++) w.step()
+  assert.ok(near.y < midway && near.y < y - 180)
+  assert.ok(crossing.y > y + 180)
+  assert.equal(p.y, y)
+  assert.equal(above.y, y - 95)
+  assert.equal(below.y, y + 95)
+  assert.equal(far.y, y + 650)
+  assert.equal(w.waves.length, 0)
+  assert.equal(near.push, null)
+  assert.ok(near.path.every(pt => pt.y === near.y && pt.y >= near.minY && pt.y <= near.maxY))
+})
+
+test('a wave near a border stops short of pushing a snake out of play', () => {
+  const w = empty()
+  const p = w.player = new Snake(SIZE / 2, 165, 0, 0, 149)
+  const rival = new Snake(p.x, 70, 0, 1, 155)
+  rival.think = 5
+  w.snakes = [p, rival]
+  p.changeScore(1)
+  for (let i = 0; i < 110; i++) w.step()
+  assert.ok(!rival.dead && rival.y < 70 && rival.y > rival.radius)
+  assert.equal(rival.push, null)
+})
+
+test('a rival landing moves the player and a layer change interrupts the push', () => {
+  const w = empty()
+  const x = SIZE / 2, y = x
+  const p = w.player = new Snake(x, y, 0, 0, 160)
+  const rival = new Snake(x, y + 90, 0, 1, 149)
+  rival.think = 5
+  w.snakes = [p, rival]
+  w.foodAt(1).add({ x, y: rival.y, value: 1, expires: 20 })
+  for (let i = 0; i < 68; i++) w.step()
+  assert.equal(rival.layer, 2)
+  assert.ok(p.y < y && p.push)
+  const before = p.y
+  p.changeScore(-20)
+  assert.equal(p.layer, 1)
+  for (let i = 0; i < 52; i++) w.step()
+  assert.equal(p.y, before)
+  assert.equal(w.waves.length, 0)
 })
 
 test('drain has a 50 point cap and can move a snake back up without granting another hit', () => {

@@ -396,6 +396,36 @@ test('boosting into a repeller starts a timed float and restores the depth indic
   await expect(page.locator('#finish')).toBeHidden()
 })
 
+test('each power animates on the snake with game time and clears on expiry', async ({ page }) => {
+  const sample = () =>
+    page.evaluate(async () => {
+      const { Snake } = await import('/src/world.js')
+      const { powerEffects } = await import('/src/art.js')
+      const c = document.createElement('canvas').getContext('2d')
+      const empty = c.canvas.toDataURL()
+      return ['magnet', 'double', 'ghost'].map((power) => {
+        const p = new Snake(205, 75, 0, 0)
+        p.activate(power)
+        const draw = (t) => {
+          c.clearRect(0, 0, 300, 150)
+          powerEffects(c, p, t)
+          return c.canvas.toDataURL()
+        }
+        const frame = draw(0.25)
+        const paused = frame === draw(0.25)
+        const moving = frame !== draw(0.44)
+        p.effects[power] = 0
+        return { visible: frame !== empty, paused, moving, cleared: draw(0.5) === empty }
+      })
+    })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  for (const effect of await sample()) {
+    expect(effect).toEqual({ visible: true, paused: true, moving: true, cleared: true })
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const effect of await sample()) expect(effect.visible).toBe(false)
+})
+
 test('neck badges pulse independently, stop on extension and respect reduced motion', async ({ page }) => {
   const sample = () =>
     page.evaluate(async () => {
