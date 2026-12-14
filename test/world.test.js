@@ -460,3 +460,48 @@ test('a rival stealing points cannot revoke a banked heart or erase a peak score
   assert.equal(w.player.peak, 105)
   assert.equal(w.player.score, 84)
 })
+
+test('long trail skips match an exhaustive collision check, including taper and AI padding', () => {
+  const body = new Snake(12000, 12000, 0, 2, 1800)
+  const probe = new Snake(0, 0, 0, 1)
+  for (let i = 0; i < 800; i++) {
+    body.target += 0.015
+    body.move(STEP)
+  }
+  let hits = 0,
+    misses = 0
+  for (const padding of [0, 22, 110]) {
+    for (let i = 0; i < body.path.length; i += 13) {
+      const point = { x: body.path[i].x, y: body.path[i].y + (i % 211) }
+      const inside = (p, fraction) =>
+        Math.hypot(point.x - p.x, point.y - p.y) <
+        probe.radius + body.radius * fraction - 2 + padding
+      const expected = inside(body, 1) || body.path.some((p, j) => inside(p, body.thicknessAt(j)))
+      assert.equal(probe.hits(body, point, padding), expected)
+      if (expected) hits++
+      else misses++
+    }
+  }
+  assert.ok(hits > 0 && misses > 0)
+})
+
+test('cached food tiles refresh on movement, pickup, new drops and expiry', () => {
+  const f = { x: 760, y: 130, value: 1 }
+  const food = new FoodGrid([f])
+  const tile = food.tile(0, 0)
+  assert.deepEqual(tile, [f])
+  assert.equal(food.tile(0, 0), tile)
+  food.pull(f, { x: 800, y: 130 }, 0.5)
+  assert.notEqual(food.tile(0, 0), tile)
+  assert.deepEqual(food.tile(1, 0), [])
+  food.pull(f, { x: 820, y: 130 }, 0.5)
+  assert.deepEqual(food.tile(0, 0), [])
+  assert.deepEqual(food.tile(1, 0), [f])
+  food.remove(f)
+  assert.deepEqual(food.tile(1, 0), [])
+  const drop = { ...f, expires: 2 }
+  food.add(drop)
+  assert.deepEqual(food.tile(1, 0), [drop])
+  food.expire(2)
+  assert.deepEqual(food.tile(1, 0), [])
+})

@@ -4,7 +4,7 @@ export const STEP = 1 / 120
 export const BONUS_SCORE = 100
 export const REVIVE_SECONDS = 3
 export const POWERS = { magnet: 9, double: 10, ghost: 6 }
-const SPACE = 6
+export const SPACE = 6
 const RIVALS = 32
 const names = [
   'Nova',
@@ -198,9 +198,16 @@ export class Snake {
       return false
     const threshold = reach * reach
     if (dist2(point, other) < threshold) return true
-    for (let j = 0; j < other.path.length; j++) {
+    for (let j = 0; j < other.path.length; ) {
       const d = dist2(other.path[j], point)
-      if (d < threshold && d < (reach - other.radius * (1 - other.thicknessAt(j))) ** 2) return true
+      if (d < threshold) {
+        if (d < (reach - other.radius * (1 - other.thicknessAt(j))) ** 2) return true
+        j++
+      } else {
+        // Trail samples are at most SPACE apart. No nearer point can reach
+        // the probe until the trail has covered the gap to its outer radius.
+        j += Math.max(1, Math.floor((Math.sqrt(d) - reach) / SPACE))
+      }
     }
     return false
   }

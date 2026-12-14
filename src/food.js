@@ -1,6 +1,9 @@
 // A sparse uniform grid. Food lookups depend on the visible area or the
 // pickup radius, not on the number of pellets on the entire field.
 const CELL = 200
+const CELLS_PER_TILE = 4
+export const TILE = CELL * CELLS_PER_TILE
+const tileKey = (f) => key(Math.floor(f.x / TILE), Math.floor(f.y / TILE))
 const key = (x, y) => x + y * 1000
 const index = (n) => Math.floor(n / CELL)
 
@@ -8,10 +11,29 @@ export class FoodGrid {
   constructor(items = []) {
     this.cells = new Map()
     this.drops = new Set()
+    this.tiles = new Map()
     for (const f of items) this.add(f)
   }
 
+  // A tile spans 4×4 cells. Only rebuild visible lists when food changes.
+  tile(x, y) {
+    const k = key(x, y)
+    if (!this.tiles.has(k)) {
+      const items = []
+      const left = x * CELLS_PER_TILE,
+        top = y * CELLS_PER_TILE
+      for (let j = top; j < top + CELLS_PER_TILE; j++)
+        for (let i = left; i < left + CELLS_PER_TILE; i++) {
+          const bucket = this.cells.get(key(i, j))
+          if (bucket) for (const f of bucket) items.push(f)
+        }
+      this.tiles.set(k, items)
+    }
+    return this.tiles.get(k)
+  }
+
   add(f) {
+    this.tiles.delete(tileKey(f))
     const k = key(index(f.x), index(f.y))
     if (!this.cells.has(k)) this.cells.set(k, new Set())
     this.cells.get(k).add(f)
@@ -19,6 +41,7 @@ export class FoodGrid {
   }
 
   remove(f) {
+    this.tiles.delete(tileKey(f))
     this.cells.get(key(index(f.x), index(f.y))).delete(f)
     if (f.expires) this.drops.delete(f)
   }
@@ -31,6 +54,7 @@ export class FoodGrid {
     f.x = x
     f.y = y
     if (moved) this.add(f)
+    else this.tiles.delete(tileKey(f))
   }
 
   near(point, rx, ry = rx) {

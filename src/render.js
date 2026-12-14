@@ -1,3 +1,4 @@
+import { TILE } from './food.js'
 import { paintSky } from './sky.js'
 import { drainColor, edibleColor, snakeArt, pellet, powerIcon, palette } from './art.js'
 import { SIZE, cameraScale } from './world.js'
@@ -109,6 +110,7 @@ export class Renderer {
     this.slowFrames = 0
     this.particles = []
     this.drains = []
+    this.tiles = new Map()
     this.resize()
   }
 
@@ -127,11 +129,22 @@ export class Renderer {
   }
 
   resize() {
-    const w = (this.w = window.innerWidth),
-      h = (this.h = window.innerHeight)
+    const w = window.innerWidth, h = window.innerHeight
     const dpr = (this.dpr = Math.min(2, devicePixelRatio, Math.sqrt(this.pixelLimit / (w * h))))
     this.canvas.width = Math.round(w * dpr)
     this.canvas.height = Math.round(h * dpr)
+    // A quality change only scales the same background. Resample the
+    // existing nebula instead of regenerating its noise during a frame.
+    if (this.bg && this.w === w && this.h === h) {
+      const copy = document.createElement('canvas')
+      copy.width = this.canvas.width
+      copy.height = this.canvas.height
+      copy.getContext('2d', { alpha: false }).drawImage(this.bg, 0, 0, copy.width, copy.height)
+      this.bg = copy
+      return
+    }
+    this.w = w
+    this.h = h
     const bg = this.c.createRadialGradient(
       w * 0.5,
       h * 0.42,
@@ -234,6 +247,8 @@ export class Renderer {
   }
 
   burst(x, y, color, n) {
+    // A single bite through a large pile can trigger hundreds of pickups.
+    n = Math.min(n, 400 - this.particles.length)
     for (let j = 0; j < n; j++) {
       const a = Math.random() * tau,
         v = 40 + Math.random() * 115
@@ -305,6 +320,57 @@ export class Renderer {
     }
   }
 
+  drawFood(food, x, y, z, t) {
+    const { w, h, c, dpr } = this
+    if (z > 0.24) {
+      this.tiles.clear()
+      for (const f of food.near({ x, y }, (w / 2 + 60) / z, (h / 2 + 60) / z)) {
+        if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
+        else pellet(c, f, t)
+      }
+      return
+    }
+
+    // At distant zoom most food is only a pixel or two across. Cache the
+    // food and the subpixel pulse of its glow at a stable resolution.
+    const scale = z * dpr > 0.31 ? 0.5 : z * dpr > 0.15 ? 0.25 : 0.125
+    const pad = 64 // Include the glow of the largest drop across tile edges.
+    const side = TILE + 2 * pad
+    const rx = w / (2 * z) + pad,
+      ry = h / (2 * z) + pad
+    const next = new Map()
+    const right = Math.min(x + rx, SIZE),
+      bottom = Math.min(y + ry, SIZE)
+    for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
+      for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
+        const items = food.tile(i, j)
+        if (!items.length) continue
+        const left = i * TILE - pad,
+          top = j * TILE - pad
+        const key = j * 1000 + i
+        let tile = this.tiles.get(key)
+        if (!tile || tile.scale !== scale) {
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = side * scale
+          tile = { canvas, scale }
+        }
+        if (tile.items !== items) {
+          const ctx = tile.canvas.getContext('2d')
+          ctx.setTransform(scale, 0, 0, scale, -left * scale, -top * scale)
+          ctx.clearRect(left, top, side, side)
+          tile.items = items
+          for (const f of items) {
+            if (f.power) powerIcon(ctx, f.power, f.x, f.y, 16, 0)
+            else pellet(ctx, f, 0)
+          }
+        }
+        next.set(key, tile)
+        c.drawImage(tile.canvas, left, top, side, side)
+      }
+    }
+    this.tiles = next
+  }
+
   game(world, dt) {
     const { w, h, c } = this
     const p = world.player,
@@ -342,16 +408,21 @@ export class Renderer {
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
     world.viewRadius = Math.hypot(w, h) / (2 * z) + 200
-    for (const f of world.food.near({ x, y }, (w / 2 + 52) / z, (h / 2 + 52) / z)) {
-      if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
-      else pellet(c, f, t)
-    }
+    this.drawFood(world.food, x, y, z, t)
+    const view = { left: left / z, top: top / z, right: (left + w) / z, bottom: (top + h) / z }
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
-      if (visible(s, 70) || s.path.some((pt) => visible(pt, 70))) {
+      const pad = s.radius * 3
+      if (
+        s.maxX >= view.left - pad &&
+        s.minX <= view.right + pad &&
+        s.maxY >= view.top - pad &&
+        s.minY <= view.bottom + pad
+      ) {
         const drain = p.canDrain(s)
-        const outline = !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
-        snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor)
+        const outline =
+          !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
+        snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor, view)
       }
     }
     const leader = world.leader

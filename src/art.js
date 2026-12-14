@@ -1,4 +1,4 @@
-import { taper } from './world.js'
+import { SPACE, taper } from './world.js'
 // The same candy-colored sprites are used in the picker and on the field.
 export const drainColor = '#e5a5ff'
 export const edibleColor = '#bcff48'
@@ -254,29 +254,83 @@ function ribbon(c, points, width, offset, dy, paint) {
   c.fill()
 }
 
-export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor) {
-  const { x, y, path, color: i, radius: r } = s
-  const [, light, bright, base, dark] = palette[i]
-  const points = []
+// Omit a midpoint only if the center and both shaded edges stay within
+// a fraction of a pixel. Markings still follow the original samples.
+function simplify(points, zoom) {
+  const result = [points[0]]
+  const tolerance = (0.85 / zoom) ** 2
+  for (let j = 1; j < points.length - 1; j++) {
+    const a = points[j - 1],
+      b = points[j],
+      c = points[j + 1]
+    const dx = a.x + c.x - 2 * b.x,
+      dy = a.y + c.y - 2 * b.y
+    const nx = a.nx + c.nx - 2 * b.nx,
+      ny = a.ny + c.ny - 2 * b.ny
+    if (
+      (dx + nx) ** 2 + (dy + ny) ** 2 < tolerance &&
+      (dx - nx) ** 2 + (dy - ny) ** 2 < tolerance
+    ) {
+      j++
+      if (j < points.length - 1) result.push(c)
+    } else result.push(b)
+  }
+  result.push(points.at(-1))
+  return result
+}
+
+function visibleTrails(s, view, stride) {
+  const { x, y, path, radius: r } = s
+  // Cull off-screen stretches as separate ribbons. Keep one sample beyond
+  // each cut and preserve distance from the head for the markings.
+  const runs = []
+  let points = null
+  const pad = r * 3 + stride * SPACE
+  const last = path.at(-1)
+  const lead = Math.hypot(x - last.x, y - last.y)
   let length = 0,
     previous = s
-  // Thin samples only for drawing. Keep the full trail for collision checks.
-  const stride = Math.min(Math.max(1, Math.floor(r / 18)), Math.max(1, Math.floor(1.8 / zoom)))
   for (let j = path.length - 1; j >= 0; j = j === 0 ? -1 : Math.max(0, j - stride)) {
     const p = path[j]
-    length += Math.hypot(p.x - previous.x, p.y - previous.y)
-    previous = p
+    if (
+      view &&
+      (p.x < view.left - pad ||
+        p.x > view.right + pad ||
+        p.y < view.top - pad ||
+        p.y > view.bottom + pad)
+    ) {
+      points = null
+      continue
+    }
     const near = path[j + 1] ?? s,
       far = path[j - 1] ?? p
     const dx = near.x - far.x,
       dy = near.y - far.y
-    const d = Math.hypot(dx, dy)
+    const d = Math.sqrt(dx * dx + dy * dy)
     if (d < 0.001) continue
-    // Round off the last few pixels and slim the last quarter of the tail.
-    const remaining = j / (path.length - 1)
-    const radius = r * taper(remaining)
+    if (!points) {
+      points = []
+      runs.push(points)
+    }
+    if (view) {
+      length = (path.length - 1 - j) * SPACE + lead
+    } else {
+      length += Math.hypot(p.x - previous.x, p.y - previous.y)
+      previous = p
+    }
+    const radius = r * taper(j / (path.length - 1))
     points.push({ x: p.x, y: p.y, nx: (-dy / d) * radius, ny: (dx / d) * radius, radius, length })
   }
+  return runs
+}
+
+export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view = null) {
+  const { x, y, color: i, radius: r } = s
+  const [, light, bright, base, dark] = palette[i]
+  const stride = view ? Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE)) : 1
+  const runs = visibleTrails(s, view, stride)
+  const small = view && r * zoom < 8
+  if (!runs.length) return
   c.save()
   const ghost = s.effects?.ghost > 0
   if (ghost) {
@@ -286,40 +340,65 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor) {
       outline = Math.min(0.42, (2.8 + 0.6 * Math.sin(t * 16)) / (r * zoom))
     }
   }
-  if (s.boost || s.effects?.magnet) {
-    const glowStep = Math.max(3, Math.floor(r / (8 * stride)))
-    for (let j = 0; j < points.length; j += glowStep) {
-      const p = points[j]
-      stamp(c, glows[ghost ? 3 : i], p.x, p.y, p.radius * (ghost ? 2.7 : 2.05))
-    }
-  }
-  ribbon(c, points, 1.08, 0, 0.2 * r, '#03072380')
-  if (outline) ribbon(c, points, 1 + outline, 0, 0, rim)
-  ribbon(c, points, 1, 0, 0, '#06112f')
-  ribbon(c, points, 0.94, 0, 0, dark)
-  ribbon(c, points, 0.865, -0.055, 0, base)
-  ribbon(c, points, 0.675, -0.125, 0, bright)
-  ribbon(c, points, 0.27, -0.38, 0, light + '5a')
-  ribbon(c, points, 0.054, -0.607, 0, '#ffffff8c')
-  ribbon(c, points, 0.04, 0.76, 0, bright + '9c')
-  let next = r * 1.68
   let headAngle = s.angle
-  for (let k = 1; k < points.length; k++) {
-    const b = points[k],
-      a0 = points[k - 1]
-    if (a0.length < r * 0.82 && b.length >= r * 0.82) {
-      const f = (r * 0.82 - a0.length) / (b.length - a0.length)
-      headAngle = Math.atan2(y - (a0.y + (b.y - a0.y) * f), x - (a0.x + (b.x - a0.x) * f))
+  for (const points of runs) {
+    if (s.boost || s.effects?.magnet) {
+      // Fade the light down the neck instead of stacking translucent
+      // discs along the entire body of a coiled giant.
+      const alpha = c.globalAlpha
+      const glowStep = Math.max(1, Math.round(r / (SPACE * stride)))
+      for (let j = 0; j < points.length; j += glowStep) {
+        const p = points[j]
+        const fade = Math.min(1, 2 - p.length / (12 * r))
+        if (fade <= 0) break
+        c.globalAlpha = alpha * fade
+        stamp(c, glows[ghost ? 3 : i], p.x, p.y, p.radius * (ghost ? 2.7 : 2.05))
+      }
+      c.globalAlpha = alpha
     }
-    if (b.length < next || b.radius < r * 0.47) continue
-    // Place markings at exact distances so they glide between trail samples.
-    const f = (next - a0.length) / (b.length - a0.length)
-    const mix = (key) => a0[key] + (b[key] - a0[key]) * f
-    const p = { x: mix('x'), y: mix('y'), nx: mix('nx'), ny: mix('ny'), radius: mix('radius') }
-    const a = Math.atan2(-p.nx, p.ny)
-    oval(c, p.x + p.nx * 0.12, p.y + p.ny * 0.12, p.radius * 0.27, p.radius * 0.215, a, dark + '7d')
-    oval(c, p.x - p.nx * 0.3, p.y - p.ny * 0.3, p.radius * 0.115, p.radius * 0.097, a, light)
-    next += r * 1.35
+    const edges = view && points.length > 10 ? simplify(points, zoom) : points
+    if (!small) ribbon(c, edges, 1.08, 0, 0.2 * r, '#03072380')
+    if (outline) ribbon(c, edges, 1 + outline, 0, 0, rim)
+    ribbon(c, edges, 1, 0, 0, '#06112f')
+    if (!small) ribbon(c, edges, 0.94, 0, 0, dark)
+    ribbon(c, edges, 0.865, -0.055, 0, base)
+    ribbon(c, edges, 0.675, -0.125, 0, bright)
+    ribbon(c, edges, 0.27, -0.38, 0, light + '5a')
+    if (!small) ribbon(c, edges, 0.054, -0.607, 0, '#ffffff8c')
+    if (!small) ribbon(c, edges, 0.04, 0.76, 0, bright + '9c')
+    const gap = r * 1.35
+    let next = r * 1.68
+    next += Math.max(0, Math.ceil((points[0].length - next) / gap)) * gap
+    for (let k = 1; k < points.length; k++) {
+      const b = points[k],
+        a0 = points[k - 1]
+      if (a0.length < r * 0.82 && b.length >= r * 0.82) {
+        const f = (r * 0.82 - a0.length) / (b.length - a0.length)
+        headAngle = Math.atan2(y - (a0.y + (b.y - a0.y) * f), x - (a0.x + (b.x - a0.x) * f))
+      }
+      if (r * zoom < 4 || b.length < next || b.radius < r * 0.47) continue
+      // Place markings at exact distances so they glide between trail samples.
+      const f = (next - a0.length) / (b.length - a0.length)
+      const mix = (key) => a0[key] + (b[key] - a0[key]) * f
+      const p = { x: mix('x'), y: mix('y'), nx: mix('nx'), ny: mix('ny'), radius: mix('radius') }
+      if (small) {
+        disc(c, p.x + p.nx * 0.12, p.y + p.ny * 0.12, p.radius * 0.25, dark + '7d')
+        next += gap
+        continue
+      }
+      const a = Math.atan2(-p.nx, p.ny)
+      oval(
+        c,
+        p.x + p.nx * 0.12,
+        p.y + p.ny * 0.12,
+        p.radius * 0.27,
+        p.radius * 0.215,
+        a,
+        dark + '7d',
+      )
+      oval(c, p.x - p.nx * 0.3, p.y - p.ny * 0.3, p.radius * 0.115, p.radius * 0.097, a, light)
+      next += gap
+    }
   }
   face(c, s, t, r, headAngle, outline, rim)
   c.restore()
