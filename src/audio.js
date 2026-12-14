@@ -143,6 +143,12 @@ export function play(sound) {
       tone(t + 0.17, 1244, 830, 0.55, 0.04, 'sine', 0.085)
       tone(t + 0.32, 622, 415, 0.49, 0.055, 'sine', 0.11)
       break
+    case 'dive':
+      puff(t, 2300, 180, 0.82, 0.24, 0.1)
+      tone(t, 494, 82, 0.88, 0.11, 'sine', 0.07)
+      tone(t + 0.46, 164, 330, 0.36, 0.075)
+      tone(t + 0.57, 247, 494, 0.31, 0.06)
+      break
     case 'drain':
       puff(t, 3300, 450, 0.25, 0.32)
       tone(t, 740, 145, 0.26, 0.135, 'triangle')

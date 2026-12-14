@@ -1,3 +1,4 @@
+import { diveFrame, drawWake } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky } from './sky.js'
 import { drainColor, edibleColor, deepSnake, snakeArt, pellet, powerIcon, palette } from './art.js'
@@ -372,13 +373,42 @@ export class Renderer {
     this.tiles = next
   }
 
+  drawDive(world, dive, z, view) {
+    const p = world.player
+    const c = this.c
+    c.save()
+    c.translate(p.x, p.y)
+    c.scale(1 / z, 1 / z)
+    drawWake(c, dive.u, p.radius * z * 1.75, Math.min(this.w, this.h))
+    c.restore()
+
+    // Let the old plane sweep out past the player as the camera descends.
+    if (!dive.opacity) return
+    c.save()
+    c.translate(p.x, p.y)
+    const scale = dive.surface / dive.zoom
+    c.scale(scale, scale)
+    c.translate(-p.x, -p.y)
+    c.globalAlpha = dive.opacity
+    const reach = Math.min(1200, (Math.max(this.w, this.h) / 2 + 60) / (scale * z))
+    for (const f of world.foodAt(dive.from).near(p, reach)) {
+      if (f.power) powerIcon(c, f.power, f.x, f.y, 16, world.time)
+      else pellet(c, f, world.time)
+    }
+    for (const s of world.snakes) {
+      if (s.layer === dive.from) snakeArt(c, s, world.time, 0, z * scale, edibleColor, view)
+    }
+    c.restore()
+  }
+
   game(world, dt) {
     const { w, h, c } = this
     const p = world.player,
       t = world.time
     const scale = cameraScale(p, w, h)
     this.zoom = this.zoom === null ? scale : this.zoom + (scale - this.zoom) * (1 - Math.exp(-3 * dt))
-    const z = this.zoom
+    const dive = diveFrame(p, this.diveFrom)
+    const z = this.zoom * (dive?.zoom ?? 1)
     const x = clamp(p.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))
     const y = clamp(p.y, Math.min(SIZE / 2, (h * 0.3) / z), Math.max(SIZE / 2, SIZE - (h * 0.3) / z))
     const left = x * z - w / 2,
@@ -408,13 +438,13 @@ export class Renderer {
     }
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
-    world.viewRadius = Math.hypot(w, h) / (2 * z) + 200
+    world.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
     const view = { left: left / z, top: top / z, right: (left + w) / z, bottom: (top + h) / z }
     const below = world.snakes.filter((s) => s.layer > p.layer).sort((a, b) => b.layer - a.layer)
     for (const s of below) {
       const depth = s.layer - p.layer
-      deepSnake(c, s, view, z, depth)
-      if (visible(s, 0) && depth === 1) {
+      deepSnake(c, s, view, z, depth + (dive?.opacity ?? 0))
+      if (visible(s, 0) && depth === 1 && !dive?.opacity) {
         c.save()
         c.translate(s.x, s.y - s.radius * 1.15 - 12 / z)
         c.scale(1 / z, 1 / z)
@@ -425,7 +455,9 @@ export class Renderer {
         c.restore()
       }
     }
+    if (dive) c.globalAlpha = 1 - dive.opacity
     this.drawFood(world.food, x, y, z, t)
+    if (dive) c.globalAlpha = 1
     for (let i = world.snakes.length - 1; i >= 0; i--) {
       const s = world.snakes[i]
       if (s.layer !== p.layer) continue
@@ -438,7 +470,13 @@ export class Renderer {
       ) {
         const drain = p.canDrain(s)
         const outline = !p.dead && (p.canEat(s) || drain) ? Math.min(0.45, 2.35 / (z * s.radius)) : 0
-        snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor, view)
+        if (dive && s === p) this.drawDive(world, dive, z, view)
+        if (dive?.opacity && s !== p) {
+          deepSnake(c, s, view, z, 1 / dive.opacity)
+          c.globalAlpha = 1 - dive.opacity
+        }
+        snakeArt(c, s, t, outline, z, drain ? drainColor : edibleColor, view, s === p ? dive : null)
+        if (dive) c.globalAlpha = 1
         if (s.layerGrace) {
           c.save()
           c.globalAlpha = 0.9 * Math.min(1, s.layerGrace * 4)
@@ -448,7 +486,7 @@ export class Renderer {
           c.arc(
             s.x,
             s.y,
-            s.radius * 1.65 + 7 / z,
+            s.radius * 1.65 * (dive && s === p ? dive.scaleAt(0) : 1) + 7 / z,
             -Math.PI / 2,
             -Math.PI / 2 + (tau * s.layerGrace) / LAYER_GRACE,
           )
@@ -465,7 +503,7 @@ export class Renderer {
       .sort((a, b) => distance(a) - distance(b))
       .slice(0, w < 500 ? 3 : 5)
     for (const rival of world.snakes) {
-      if (rival.layer !== p.layer || !visible(rival, 50)) continue
+      if (rival.layer !== p.layer || !visible(rival, 50) || dive?.opacity > 0.3) continue
       const champion = rival === leader
       if (!champion && rival === p) continue
       const edible = !p.dead && p.canEat(rival),

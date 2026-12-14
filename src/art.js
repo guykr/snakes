@@ -353,7 +353,7 @@ export function deepSnake(c, s, view, zoom, depth) {
   c.restore()
 }
 
-export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view = null) {
+export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view = null, dive = null) {
   const { x, y, color: i, radius: r } = s
   const [, light, bright, base, dark] = palette[i]
   const stride = view ? Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE)) : 1
@@ -363,7 +363,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
   c.save()
   const ghost = s.effects?.ghost > 0
   if (ghost) {
-    c.globalAlpha = s.boost ? 0.78 : 0.48
+    c.globalAlpha *= s.boost ? 0.78 : 0.48
     if (s.boost) {
       rim = '#f7e1ff'
       outline = Math.min(0.42, (2.8 + 0.6 * Math.sin(t * 16)) / (r * zoom))
@@ -371,6 +371,17 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
   }
   let headAngle = s.angle
   for (const points of runs) {
+    // Only project the disposable drawing samples, never the collision path.
+    if (dive) {
+      for (const point of points) {
+        const scale = dive.scaleAt(point.length)
+        point.x = x + (point.x - x) * scale
+        point.y = y + (point.y - y) * scale
+        point.nx *= scale
+        point.ny *= scale
+        point.radius *= scale
+      }
+    }
     if (s.boost || s.effects?.magnet) {
       // Fade the light down the neck instead of stacking translucent
       // discs along the entire body of a coiled giant.
@@ -421,6 +432,6 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
       next += gap
     }
   }
-  face(c, s, t, r, headAngle, outline, rim)
+  face(c, s, t, dive ? r * dive.scaleAt(0) : r, headAngle, outline, rim)
   c.restore()
 }

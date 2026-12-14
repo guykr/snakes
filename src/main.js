@@ -320,6 +320,10 @@ function feedback() {
   updateBonus()
   const p = world.player
   if (p.layer !== renderer.layer) {
+    const descending = p.layerGrace > 0 && p.layer > renderer.layer
+    renderer.diveFrom =
+      descending && !matchMedia('(prefers-reduced-motion: reduce)').matches ? renderer.layer : null
+    if (descending) sound('dive')
     renderer.layer = p.layer
     renderer.particles = []
     renderer.drains = []
