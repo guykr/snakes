@@ -369,3 +369,29 @@ test.describe('phone rendering', () => {
     expect(samples[2]).toBe(-1)
   })
 })
+
+test('boosting into a repeller starts a timed float and restores the depth indicator', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    const o = w.obstaclesAt(2).items.find((o) => o.type === 'repeller' && o.x > 5000 && o.x < 15000)
+    const p = new w.player.constructor(o.x - 320, o.y, 0, 0, 275)
+    w.player = p
+    w.snakes = [p]
+    const Grid = w.food.constructor
+    w.fields.set(1, new Grid())
+    w.fields.set(2, new Grid())
+  })
+  await expect(page.locator('#layer')).toHaveText('Layer 2')
+  await page.keyboard.down('Space')
+  await expect(page.locator('#nextLayer')).toHaveText('↑ Float 5s')
+  await page.keyboard.up('Space')
+  await expect(page.locator('#layer')).toHaveText('Layer 1')
+  await expect(page.locator('#score')).toHaveText('275')
+  await page.evaluate(() => (window.round.player.floatLeft = 0.15))
+  await expect(page.locator('#layer')).toHaveText('Layer 2')
+  await expect(page.locator('#nextLayer')).toHaveText('↓ at 600')
+  await expect(page.locator('#depth')).toHaveClass(/entering/)
+  await expect(page.locator('#finish')).toBeHidden()
+})

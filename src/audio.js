@@ -143,6 +143,15 @@ export function play(sound) {
       tone(t + 0.17, 1244, 830, 0.55, 0.04, 'sine', 0.085)
       tone(t + 0.32, 622, 415, 0.49, 0.055, 'sine', 0.11)
       break
+    case 'bounce':
+      tone(t, 165, 510, 0.16, 0.13, 'triangle')
+      tone(t + 0.06, 490, 330, 0.13, 0.07)
+      break
+    case 'lift':
+      puff(t, 250, 3100, 0.55, 0.19)
+      tone(t, 147, 880, 0.61, 0.105, 'sine', 0.1)
+      chime(t + 0.08, [440, 659, 880, 1318], 0.08, 0.32)
+      break
     case 'dive':
       puff(t, 2300, 180, 0.82, 0.24, 0.1)
       tone(t, 494, 82, 0.88, 0.11, 'sine', 0.07)

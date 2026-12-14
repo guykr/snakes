@@ -113,6 +113,83 @@ export function pellet(c, f, t, pixelScale = 1) {
   stamp(c, balls[f.color], f.x, f.y, size / 0.3, pixelScale)
 }
 
+// Both symbols are baked once. The solid rim is the contact boundary.
+const repeller = sprite(256, (c) => {
+  c.drawImage(glows[0], -1, -1, 2, 2)
+  c.scale(0.55, 0.55)
+  disc(c, 0, 0, 1.04, '#021330')
+  disc(c, 0, 0, 1, '#beffff')
+  disc(c, 0, 0, 0.92, '#00e9ff')
+  disc(c, 0, 0, 0.83, '#0477c0')
+  disc(c, 0, 0, 0.76, shine(c, 0, 0.52, 0.8, [
+    [0, '#03d4ef'], [0.55, '#035799'], [1, '#071443'],
+  ]))
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.strokeStyle = '#e2ffff'
+  c.lineWidth = 0.13
+  for (const y of [-0.14, 0.27]) {
+    c.beginPath()
+    c.moveTo(-0.37, y + 0.09)
+    c.lineTo(0, y - 0.18)
+    c.lineTo(0.37, y + 0.09)
+    c.stroke()
+  }
+  for (let i = 0; i < 4; i++) {
+    c.rotate(Math.PI / 2)
+    disc(c, 0, -0.875, 0.07, 'white')
+  }
+})
+
+const spikes = sprite(256, (c) => {
+  c.scale(0.55, 0.55)
+  disc(c, 0, 0, 1.8, shine(c, 0, 0, 1.8, [
+    [0, '#ff2600'], [0.43, '#ff302691'], [1, '#ff172600'],
+  ]))
+  c.lineJoin = 'round'
+  for (let i = 0; i < 12; i++) {
+    c.rotate(Math.PI / 6)
+    c.beginPath()
+    c.moveTo(-0.2, -0.54)
+    c.lineTo(0, -1.04)
+    c.lineTo(0.2, -0.54)
+    c.closePath()
+    c.strokeStyle = '#410825'
+    c.lineWidth = 0.08
+    c.stroke()
+    c.fillStyle = '#ff512f'
+    c.fill()
+    c.beginPath()
+    c.moveTo(-0.16, -0.56)
+    c.lineTo(0, -1.04)
+    c.lineTo(0.02, -0.54)
+    c.fillStyle = '#ffe0ab'
+    c.fill()
+  }
+  disc(c, 0, 0, 0.68, '#ff3520')
+  disc(c, 0, 0, 0.60, '#ffa452')
+  disc(c, 0, 0, 0.55, '#420827')
+  disc(c, 0, -0.06, 0.37, '#fff0d6')
+  c.fillRect(-0.23, 0.12, 0.46, 0.25)
+  for (const side of [-1, 1]) {
+    oval(c, side * 0.16, 0, 0.12, 0.1, -0.4 * side, '#430421')
+    c.fillRect(side * 0.08 - 0.023, 0.26, 0.046, 0.13)
+  }
+})
+
+export function obstacleArt(c, o, t, scale) {
+  const lift = o.type === 'repeller'
+  stamp(c, lift ? repeller : spikes, o.x, o.y, o.radius / 0.55, scale)
+  if (lift && !reducedMotion.matches) {
+    const u = t % 1
+    c.beginPath()
+    c.arc(o.x, o.y, o.radius * (1 + 0.52 * u), 0, Math.PI * 2)
+    c.lineWidth = o.radius * 0.06
+    c.strokeStyle = 'rgba(110,255,255,' + (1 - u) * 0.85 + ')'
+    c.stroke()
+  }
+}
+
 export const powers = {
   magnet: ['Magnet', 1],
   double: ['Double growth', 2],

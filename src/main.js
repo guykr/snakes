@@ -3,8 +3,8 @@ import './style.css'
 import { unlock, play, setBoost, setMuted } from './audio.js'
 import { Renderer } from './render.js'
 import { layerHue } from './sky.js'
-import { DEATH_DURATION, palette, powers, powerIcon } from './art.js'
-import { World, STEP, BONUS_SCORE, REVIVE_SECONDS, layerStart } from './world.js'
+import { DEATH_DURATION, palette, powers, powerIcon, obstacleArt } from './art.js'
+import { World, STEP, BONUS_SCORE, FLOAT_SECONDS, REVIVE_SECONDS, layerStart } from './world.js'
 
 const $ = (id) => document.getElementById(id)
 const renderer = new Renderer($('field'))
@@ -55,6 +55,7 @@ let lastLeader,
   biteColor,
   biteUntil = 0
 let lastEffects = ''
+let lastFloat = 0
 const keys = new Set(),
   fingers = new Map()
 let steering = null,
@@ -100,6 +101,24 @@ for (const [key, [name, i]] of Object.entries(powers)) {
   }[key]
   item.innerHTML =
     '<span><b style="color:' + palette[i][1] + '">' + name + '</b><br>' + description + '</span>'
+  item.prepend(icon)
+  $('powerList').append(item)
+}
+for (const [type, name, color, tip] of [
+  [
+    'repeller',
+    'Repeller',
+    '#74faff',
+    'Bounces you away. Boost into it to float up one layer for ' + FLOAT_SECONDS + ' seconds.',
+  ],
+  ['spikes', 'Spikes', '#ff947c', 'Head contact is lethal, even with Ghost.'],
+]) {
+  const item = document.createElement('div')
+  const icon = document.createElement('canvas')
+  icon.width = icon.height = 120
+  obstacleArt(icon.getContext('2d'), { type, x: 60, y: 60, radius: 38 }, 0, 1)
+  item.innerHTML =
+    '<span><b style="color:' + color + '">' + name + ' · Layer 2+</b><br>' + tip + '</span>'
   item.prepend(icon)
   $('powerList').append(item)
 }
@@ -320,16 +339,24 @@ function feedback() {
   const p = world.player
   // Overlapping trails can produce many pickup events in a single frame.
   if ($('score').textContent !== String(p.score)) $('score').textContent = p.score
+  const seconds = Math.ceil(p.floatLeft)
+  if (p.layer !== renderer.layer || seconds !== lastFloat) {
+    lastFloat = seconds
+    $('nextLayer').textContent = seconds
+      ? '↑ Float ' + seconds + 's'
+      : '↓ at ' + layerStart(p.layer + 1).toLocaleString('en-US')
+  }
   if (p.layer !== renderer.layer) {
     const descending = p.layerGrace > 0 && p.layer > renderer.layer
     renderer.diveFrom =
-      descending && !matchMedia('(prefers-reduced-motion: reduce)').matches ? renderer.layer : null
+      (descending || p.floatLeft) && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? renderer.layer
+        : null
     if (descending) sound('dive')
     renderer.layer = p.layer
     renderer.clearEffects()
     $('layer').textContent = 'Layer ' + p.layer
     $('depth').style.setProperty('--shade', layerHue(p.layer))
-    $('nextLayer').textContent = '↓ at ' + layerStart(p.layer + 1).toLocaleString('en-US')
   }
   $('depth').classList.toggle('entering', p.layerGrace > 0)
   const leader = world.leader
@@ -345,6 +372,16 @@ function feedback() {
     $('leaderScore').textContent = leader.score
   for (const event of world.events) {
     const { type, food, snake, hunter, gain, stolen } = event
+    if (type === 'lift' || type === 'bounce') {
+      sound(type)
+      renderer.burst(event.obstacle.x, event.obstacle.y, 0, 24)
+      if (type === 'bounce' && !p.floatLeft) {
+        biteColor = '#85ffff'
+        biteText = 'Boost to float up'
+        biteUntil = world.time + 1.6
+      }
+      continue
+    }
     if (type === 'drain') {
       if (event.layer === p.layer) renderer.drain(event)
       if (hunter === p || snake === p) {

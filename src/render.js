@@ -1,4 +1,4 @@
-import { diveFrame, drawWake } from './dive.js'
+import { diveFrame, liftFrame, drawWake } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky, shadeSky } from './sky.js'
 import {
@@ -8,6 +8,7 @@ import {
   deepSnake,
   dissolve,
   snakeArt,
+  obstacleArt,
   pellet,
   powerIcon,
   palette,
@@ -534,6 +535,10 @@ export class Renderer {
     for (const s of world.snakes) {
       if (s.layer === dive.from) snakeArt(c, s, world.time, 0, z * scale, edibleColor, view)
     }
+    for (const o of world.obstaclesAt(dive.from)?.items ?? []) {
+      if (Math.abs(o.x - p.x) < reach + o.radius && Math.abs(o.y - p.y) < reach + o.radius)
+        obstacleArt(c, o, world.time, z * scale * this.dpr)
+    }
     c.restore()
   }
 
@@ -543,7 +548,7 @@ export class Renderer {
       t = world.time
     const scale = cameraScale(p, w, h)
     this.zoom = this.zoom === null ? scale : this.zoom + (scale - this.zoom) * (1 - Math.exp(-3 * dt))
-    const dive = diveFrame(p, this.diveFrom)
+    const dive = diveFrame(p, this.diveFrom) ?? liftFrame(p, this.diveFrom)
     const z = this.zoom * (dive?.zoom ?? 1)
     const x = clamp(p.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))
     const y = clamp(p.y, Math.min(SIZE / 2, (h * 0.3) / z), Math.max(SIZE / 2, SIZE - (h * 0.3) / z))
@@ -653,6 +658,13 @@ export class Renderer {
         }
       }
     }
+    // Draw solid hazards above trails so a coiled rival can't hide spikes.
+    c.save()
+    c.globalAlpha = 1 - (dive?.opacity ?? 0)
+    for (const o of world.obstaclesAt(p.layer)?.items ?? []) {
+      if (visible(o, o.radius * 2 * z)) obstacleArt(c, o, t, z * this.dpr)
+    }
+    c.restore()
     const leader = world.leader
     // Mark every edible body, but keep text on the closest visible targets.
     const distance = (s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2

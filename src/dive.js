@@ -1,4 +1,4 @@
-import { LAYER_GRACE } from './world.js'
+import { FLOAT_SECONDS, LAYER_GRACE } from './world.js'
 
 const tau = 2 * Math.PI
 function smooth(t) {
@@ -27,6 +27,24 @@ export function diveFrame(player, from) {
       const delay = 0.32 * Math.min(1, distance / (player.radius * 12))
       const depth = smooth((u - delay) / 0.42)
       return 1 / (zoom * (1 + 0.8 * (depth - camera)))
+    },
+  }
+}
+
+// On a repeller launch the old field falls away as the head rises first.
+export function liftFrame(player, from) {
+  if (!player.floatLeft || player.dead || from !== player.layer + 1) return null
+  const u = (FLOAT_SECONDS - player.floatLeft) / 0.7
+  if (u >= 1) return null
+  const zoom = 1 + 0.14 * Math.sin(Math.PI * u)
+  return {
+    from, u, zoom,
+    surface: 1 - 0.55 * smooth(u),
+    opacity: 1 - smooth(u / 0.8),
+    scaleAt(distance) {
+      const delay = 0.22 * Math.min(1, distance / (player.radius * 12))
+      const arc = Math.sin(Math.PI * smooth((u - delay) / 0.78))
+      return (1 + 0.45 * arc) / zoom
     },
   }
 }

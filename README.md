@@ -8,6 +8,11 @@ Your current score sets your layer. Start on Layer 1 and descend at **150**, **6
 
 Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and food trails stay within their own layer. The crown and radar track your current layer.
 
+Two obstacles appear from Layer 2 onward. Only your head triggers them.
+
+- **Cyan repellers** bounce snakes away. Hold boost as you hit one to float up exactly one layer for five seconds. You can eat and hunt there. When the countdown ends, you dive to the layer for your current score. Another repeller during the float just bounces you away.
+- **Red spikes** kill on contact even with Ghost. The arrival ring protects against both obstacles while you steer clear. Second Chance works after a spike hit.
+
 ## Play
 
 Open the built `dist/index.html` in a browser, or use the development server below. Use the menu arrows to choose Viper, Classic, or Visor, then choose a color and press Play or Enter.

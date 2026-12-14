@@ -1,4 +1,5 @@
 import { FoodGrid, TILE } from './food.js'
+import { ObstacleField } from './obstacles.js'
 export const SIZE = 22800
 export const STEP = 1 / 120
 export const BONUS_SCORE = 100
@@ -10,6 +11,7 @@ const START_RADIUS = 15
 const START_REACH = 21
 const SCATTER_RANGE = 940
 export const LAYER_GRACE = 1.2
+export const FLOAT_SECONDS = 5
 const FIRST_DIVE = 150
 export const layerStart = (layer) => (layer === 1 ? 0 : FIRST_DIVE * 4 ** (layer - 2))
 const layerForScore = (score) =>
@@ -98,6 +100,8 @@ export function cameraScale(snake, w, h) {
 export class Snake {
   constructor(x, y, angle, color, score = 0, initialTrail = Infinity) {
     this.bonusProgress = 0
+    this.floatLeft = 0
+    this.recoil = 0
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
     this.layerGrace = 0
@@ -149,7 +153,7 @@ export class Snake {
     if (!this.boost && gain > 0) {
       this.bonusProgress = Math.min(BONUS_SCORE, this.bonusProgress + gain)
     }
-    if (value !== this.points) this.layer = layerForScore(value)
+    if (!this.floatLeft && value !== this.points) this.layer = layerForScore(value)
     this.points = value
     this.peak = Math.max(this.peak ?? 0, value)
   }
@@ -195,6 +199,15 @@ export class Snake {
 
   move(dt, playerControlled = false) {
     this.layerGrace = Math.max(0, this.layerGrace - dt)
+    if (this.floatLeft > 0) {
+      this.floatLeft -= dt
+      if (this.floatLeft < 1e-9) {
+        this.floatLeft = 0
+        const home = layerForScore(this.score)
+        if (this.layer !== home) this.layerGrace = LAYER_GRACE
+        this.layer = home
+      }
+    }
     for (const k in this.effects) {
       const left = this.effects[k] - dt
       this.effects[k] = left > 1e-9 ? left : 0
@@ -209,7 +222,8 @@ export class Snake {
       ? playerRate
       : Math.min(this.boost ? 6.8 : 5.9, this.speed / (this.radius * 1.2))
     const turn = dt * turnRate
-    this.angle += Math.max(-turn, Math.min(turn, difference(this.target, this.angle)))
+    if (this.recoil > 0) this.recoil -= dt
+    else this.angle += Math.max(-turn, Math.min(turn, difference(this.target, this.angle)))
     this.speed += ((this.boost ? 324 : 158) * this.pace - this.speed) * (1 - Math.exp(-16 * dt))
     this.x += this.speed * dt * Math.cos(this.angle)
     this.y += this.speed * dt * Math.sin(this.angle)
@@ -296,6 +310,7 @@ export class World {
     this.snakes = [this.player]
     this.populated = populate
     this.fields = new Map([[1, new FoodGrid()]])
+    this.obstacleFields = new Map()
     this.events = []
     this.respawns = []
     this.time = 0
@@ -330,6 +345,33 @@ export class World {
     return this.fields.get(layer)
   }
 
+  obstaclesAt(layer) {
+    if (layer < 2 || !this.populated) return null
+    if (!this.obstacleFields.has(layer)) {
+      const scale = zoomFactor(185 + layerStart(layer) * 5)
+      this.obstacleFields.set(layer, new ObstacleField(layer, SIZE, scale))
+    }
+    return this.obstacleFields.get(layer)
+  }
+
+  repel(s, obstacle) {
+    const outward = heading(obstacle, s)
+    const incoming = difference(s.angle, outward + Math.PI)
+    if (Math.cos(incoming) <= 0 || s.recoil > 0) return
+    if (s === this.player && s.boost && !s.floatLeft) {
+      s.floatLeft = FLOAT_SECONDS
+      s.layer--
+      s.layerGrace = LAYER_GRACE
+      this.events.push({ type: 'lift', obstacle })
+      return
+    }
+    // Reflect a glancing hit and bias it slightly away from the rim.
+    s.angle = s.target = outward - incoming * 0.8
+    s.recoil = 0.15
+    s.speed += 100 * s.pace
+    if (s === this.player) this.events.push({ type: 'bounce', obstacle })
+  }
+
   get food() {
     return this.foodAt(this.player.layer)
   }
@@ -358,6 +400,7 @@ export class World {
       const x = inside(old.x + Math.cos(angle) * bend * 1.8)
       const y = inside(old.y + Math.sin(angle) * bend * 1.8)
       next = new Snake(x, y, Math.atan2(SIZE / 2 - y, SIZE / 2 - x), old.color, old.score, 0)
+      if (this.obstaclesAt(next.layer)?.contact(next, next.radius * 2)) continue
       if (!this.snakes.some((s) => next.hits(s, next, 150))) break
     }
     next.name = old.name
@@ -411,7 +454,8 @@ export class World {
     const depth = DEPTH_COUNTS.findIndex((target, i) => count(p.layer + i + 1) < target) + 1
     const layer = p.layer + depth
     const low = layerStart(layer)
-    const challenger = layer === p.layer && p.score >= 90 && this.time > 4 && Math.random() < 0.42
+    const challenger =
+      !p.floatLeft && layer === p.layer && p.score >= 90 && this.time > 4 && Math.random() < 0.42
     const score = Math.floor(
       challenger
         ? rand(Math.max(low, 0.56 * p.score), Math.max(low + 1, p.score * 0.95))
@@ -427,6 +471,7 @@ export class World {
         y = around('y')
       const angle = challenger ? Math.atan2(p.y - y, p.x - x) + rand(-0.4, 0.4) : rand(0, 6.28)
       const s = new Snake(x, y, angle, pick(this.rivalColors), score, 425)
+      if (this.obstaclesAt(layer)?.contact(s, s.radius * 2)) continue
       if (
         dist2(p, s) < minDistance ** 2 ||
         s.path.some((pt) => dist2(p, pt) < Math.max(600, minDistance - 150) ** 2)
@@ -496,12 +541,15 @@ export class World {
       maneuver = true
     }
     let safest = -Infinity
+    const obstacles = this.obstaclesAt(s.layer)
     const look = Math.max(86, s.speed * 0.38, s.radius * 2.5)
     for (const delta of [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
       const a = s.angle + delta
       const probe = { x: s.x + Math.cos(a) * look, y: s.y + Math.sin(a) * look }
       let score = -Math.abs(difference(a, target)) - 0.24 * Math.abs(delta)
       const edge = Math.min(probe.x, probe.y, SIZE - probe.x, SIZE - probe.y)
+      const obstacle = obstacles?.contact(probe, s.radius * 1.45)
+      if (obstacle) score -= obstacle.type === 'spikes' ? 12 : 3
       if (edge < s.radius + 32) score -= 4 + (s.radius + 32 - edge) * 0.1
       if (!s.effects.ghost && this.snakes.some((o) => s !== o && s.hits(o, probe, 22) && !s.canEat(o)))
         score -= 8
@@ -637,19 +685,25 @@ export class World {
         s.think = rand(0.08, 0.14) / Math.min(2, s.pace)
       }
       s.move(STEP, s === this.player)
+      if (!s.layerGrace) {
+        const obstacle = this.obstaclesAt(s.layer)?.contact(s, s.radius)
+        if (obstacle?.type === 'repeller') this.repel(s, obstacle)
+        else if (obstacle) this.kill(s, 'You hit the spikes')
+      }
     }
     // Decide collisions at pre-meal sizes. The largest successful hunter
     // gets the bite when multiple heads reach the same prey in one step.
     const crashes = new Map(),
       bites = new Map()
     for (const s of this.snakes) {
+      if (s.dead) continue
       if (Math.min(s.x, s.y, SIZE - s.x, SIZE - s.y) <= s.radius) {
         crashes.set(s, 'You hit the border')
         continue
       }
       if (s.effects.ghost) continue
       for (const other of this.snakes) {
-        if (s === other || other.effects.ghost || !s.hits(other)) continue
+        if (s === other || other.dead || other.effects.ghost || !s.hits(other)) continue
         if (s.canEat(other)) {
           if (!bites.has(other) || s.length > bites.get(other).length) bites.set(other, s)
         } else crashes.set(s, 'You ran into a rival')
@@ -665,6 +719,7 @@ export class World {
     for (const hunter of this.snakes) {
       if (!hunter.dead && hunter.effects.ghost && hunter.boost) this.drain(hunter)
     }
+    const deepest = DEPTH_COUNTS.length + (this.player.floatLeft ? 1 : 0)
     for (let i = this.snakes.length - 1; i >= 0; i--) {
       const s = this.snakes[i]
       if (s.dead) {
@@ -676,10 +731,10 @@ export class World {
       // The player, steering and collision checks still run at 120 Hz.
       const depth = s.layer - this.player.layer
       const interval = depth ? 6 : s !== this.player && s.layer >= 5 ? 4 : 1
-      if (depth <= DEPTH_COUNTS.length && (this.tick + i) % interval === 0) {
+      if (depth <= deepest && (this.tick + i) % interval === 0) {
         this.eat(s, depth ? STEP : STEP * interval)
       }
-      if (s.layer > this.player.layer + DEPTH_COUNTS.length) {
+      if (s.layer > this.player.layer + deepest) {
         this.snakes.splice(i, 1)
         this.respawns.push(this.time + 1)
       }
@@ -695,8 +750,10 @@ export class World {
       // Promotions can eventually move the entire population underwater.
       // Keep the nearest silhouettes and recycle spare slots near the player.
       const surplus = new Set()
+      // Preserve the field that the player will drop back into.
+      const home = this.player.layer + (this.player.floatLeft ? 1 : 0)
       DEPTH_COUNTS.forEach((target, i) => {
-        const below = this.snakes.filter((s) => s.layer === this.player.layer + i + 1)
+        const below = this.snakes.filter((s) => s.layer === home + i + 1)
         below.sort((a, b) => dist2(this.player, a) - dist2(this.player, b))
         for (const s of below.slice(target)) surplus.add(s)
       })
