@@ -489,6 +489,13 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
         if (this.recap) window.frames.push({ dt, now: performance.now(), head: { ...this.head } })
         window.recap = this.recap
       }
+      // Track how far the food reveal runs ahead of the frozen world clock.
+      window.reveals = []
+      const drawFood = Renderer.prototype.drawFood
+      Renderer.prototype.drawFood = function (food, x, y, z, t) {
+        if (this.recap) window.reveals.push(t - window.round.time)
+        return drawFood.call(this, food, x, y, z, t)
+      }
     })
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => window.round)
@@ -515,6 +522,8 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
         real,
         pace: shown / real,
         glide: moved(f.at(-1)) - moved(f[1]),
+        revealSteady: window.reveals.every((r, i) => !i || r >= window.reveals[i - 1]),
+        revealEnd: window.reveals.at(-1),
       }
     })
   }
@@ -524,9 +533,41 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
   expect(motion.pace).toBeGreaterThan(0.4)
   expect(motion.pace).toBeLessThan(0.7)
   expect(motion.glide).toBeGreaterThan(5)
+  // The dropped trail stays revealed through the hold after the dissolve.
+  expect(motion.revealSteady).toBe(true)
+  expect(motion.revealEnd).toBeCloseTo(0.86, 5)
 
   const reduced = await recap('reduce')
   expect(reduced).toMatchObject({ name: 'Nova', killer: 'Nova', still: true })
   expect(reduced.pace).toBeGreaterThan(0.85)
   expect(reduced.glide).toBe(0)
+})
+
+test.describe('phone recap', () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+
+  test('a recap label near the top wall drops below the HUD', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.round)
+    await page.evaluate(() => {
+      // Record where the canvas draws the recap label.
+      const fillText = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+        if (text === 'Border') window.label = this.getTransform().f / devicePixelRatio
+        return fillText.call(this, text, x, y)
+      }
+      const { player: p, snakes } = window.round
+      const size = 22800
+      window.round.snakes = snakes.slice(0, 1)
+      for (const k in p.effects) p.effects[k] = 0
+      p.x = size - 100
+      p.y = p.radius + 1
+      p.angle = p.target = -Math.PI / 2
+    })
+    await expect(page.locator('#reason')).toHaveText('You hit the border')
+    const hud = await page.locator('#depth').boundingBox()
+    // The pill spans 15 px above its anchor.
+    expect(await page.evaluate(() => window.label - 15)).toBeGreaterThan(hud.y + hud.height)
+  })
 })

@@ -18,6 +18,8 @@ import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 const killerColor = '#ff6378'
+// The top HUD rows end about this far down on desktop and phones.
+const HUD_CLEARANCE = 120
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 
 function hexTile() {
@@ -506,9 +508,9 @@ export class Renderer {
     }
     if (dive) c.globalAlpha = 1 - dive.opacity
     // The simulation freezes on player death. Keep the food reveal and
-    // the dissolving skin in sync until the results screen appears.
-    const dying = p.dead && this.deaths.find((effect) => effect.snake === p)
-    this.drawFood(world.food, x, y, z, t + (dying ? dying.age + dt : 0))
+    // the dissolving skin in sync, then hold the revealed trail until the
+    // results screen appears.
+    this.drawFood(world.food, x, y, z, t + (recap ? Math.min(recap.age, DEATH_DURATION) : 0))
     for (let i = this.deaths.length - 1; i >= 0; i--) {
       const effect = this.deaths[i]
       const s = effect.snake
@@ -658,8 +660,10 @@ export class Renderer {
     const near = ring && Math.hypot(ring.x - recap.x, ring.y - recap.y) < ring.radius * 3
     const anchor = near ? ring : recap
     const lift = (near ? ring.radius * 1.55 : 22 / z) + 30 / z
+    // Drop below the mark when the label would sit under the top HUD.
+    const below = (anchor.y - lift - view.top) * z - 15 < HUD_CLEARANCE
     c.save()
-    c.translate(anchor.x, anchor.y - lift)
+    c.translate(anchor.x, anchor.y + (below ? lift : -lift))
     c.scale(1 / z, 1 / z)
     c.globalAlpha = ease
     c.font = '700 17px "Fredoka Variable", sans-serif'

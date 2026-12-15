@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Snake, World, SIZE } from '../src/world.js'
+import { FoodGrid } from '../src/food.js'
 import { deathRecap } from '../src/recap.js'
 
 function death(setup) {
   const w = new World(0, false),
     p = w.player
-  const rivals = setup(p)
+  const rivals = setup(p, w)
   w.snakes.push(...rivals)
   w.step()
   assert.ok(p.dead)
@@ -41,6 +42,38 @@ test('running into a body names that rival at the player head', () => {
   assert.ok(Math.hypot(recap.x - p.x, recap.y - p.y) < p.radius + rivals[0].radius)
 })
 
+test('a crash blames the solid body, not a Ghost crossed first', () => {
+  const { rivals, recap } = death((p) => {
+    // Both bodies cross the head. Kai comes first but can't be hit.
+    const kai = new Snake(p.x + 4, p.y + 115, Math.PI / 2, 3)
+    kai.name = 'Kai'
+    kai.effects.ghost = 3
+    const pip = new Snake(p.x - 4, p.y + 115, Math.PI / 2, 2)
+    pip.name = 'Pip'
+    return [kai, pip]
+  })
+  assert.equal(recap.killer, rivals[1])
+  assert.equal(recap.name, 'Pip')
+})
+
+test('a blocker that dives in the same step keeps the blame and the contact', () => {
+  const { w, p, rivals, recap } = death((p, w) => {
+    const pip = new Snake(p.x, p.y + 115, Math.PI / 2, 3, 149)
+    pip.name = 'Pip'
+    const kai = new Snake(p.x + 600, p.y, 0, 2)
+    kai.name = 'Kai'
+    // Pip's meal after the collision takes her past 150 points.
+    w.food = new FoodGrid()
+    w.food.add({ x: pip.x, y: pip.y, color: 0, value: 2 })
+    return [pip, kai]
+  })
+  assert.equal(rivals[0].layer, 2)
+  assert.notEqual(rivals[0].layer, p.layer)
+  assert.equal(recap.name, 'Pip')
+  assert.ok(Math.hypot(recap.x - p.x, recap.y - p.y) < p.radius + rivals[0].radius)
+  assert.equal(w.events.find((e) => e.snake === p).cause.by, rivals[0])
+})
+
 test('a head-on crash still names the rival removed in the same step', () => {
   const { w, rivals, recap } = death((p) => {
     const twin = new Snake(p.x + 25, p.y, Math.PI, 2, 1)
@@ -63,4 +96,29 @@ test('the border recap marks the nearest wall without a killer', () => {
     { killer: recap.killer, name: recap.name, ring: recap.ring, x: recap.x },
     { killer: null, name: 'Border', ring: null, x: SIZE },
   )
+})
+
+test('spikes stay marked at their size on impact after the zoom moves on', () => {
+  const w = new World(0, false)
+  w.populated = true
+  const probe = new Snake(0, 0, 0, 0, 275)
+  w.player = probe
+  const o = w.obstaclesAt(probe.layer).items.find((i) => i.type === 'spikes' && Math.abs(i.x - SIZE / 2) < 2000)
+  const p = new Snake(o.x - probe.radius - o.radius * 0.9, o.y, 0, 0, 275)
+  w.player = p
+  w.snakes = [p]
+  w.food = new FoodGrid()
+  const radius = o.radius
+  w.step()
+  assert.equal(w.reason, 'You hit the spikes')
+  // A zoom change, as after a drain, shrinks the live obstacle away from
+  // the head. The recap keeps the spike as it was hit.
+  p.viewZoom *= 1.2
+  w.obstaclesAt(p.layer)
+  assert.ok(o.radius < radius * 0.85)
+  assert.equal(w.obstaclesAt(p.layer).contact(p, p.radius), undefined)
+  const recap = deathRecap(w, w.events)
+  assert.equal(recap.name, 'Spikes')
+  assert.deepEqual(recap.ring, { x: o.x, y: o.y, radius })
+  assert.ok(Math.abs(Math.hypot(recap.x - p.x, recap.y - p.y) - p.radius) < 1e-9)
 })
