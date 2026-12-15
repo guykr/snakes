@@ -544,30 +544,52 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
 })
 
 test.describe('phone recap', () => {
-  test.use({ viewport: { width: 375, height: 667 } })
-
-  test('a recap label near the top wall drops below the HUD', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(() => window.round)
-    await page.evaluate(() => {
-      // Record where the canvas draws the recap label.
-      const fillText = CanvasRenderingContext2D.prototype.fillText
-      CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
-        if (text === 'Border') window.label = this.getTransform().f / devicePixelRatio
-        return fillText.call(this, text, x, y)
+  // Hit the top wall near either corner of a phone, with powers stacked in
+  // the top-left timers for the second case.
+  for (const [corner, width, height, powers] of [
+    ['right', 375, 667, []],
+    ['left', 320, 568, ['magnet', 'double', 'ghost']],
+  ]) {
+    test(`a top ${corner} recap stays clear of the HUD and power timers`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => window.round)
+      await page.evaluate((powers) => {
+        const p = window.round.player
+        window.round.snakes = [p]
+        for (const k in p.effects) p.effects[k] = 0
+        for (const power of powers) p.activate(power)
+      }, powers)
+      if (powers.length) await expect(page.locator('#effects')).toContainText('Ghost')
+      await page.evaluate((corner) => {
+        // Record where the canvas draws the recap label, and whether the
+        // power timers are showing at that moment.
+        window.labels = []
+        const fillText = CanvasRenderingContext2D.prototype.fillText
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+          if (text === 'Border') {
+            window.labels.push({
+              y: this.getTransform().f / devicePixelRatio,
+              timers: !document.getElementById('effects').hidden,
+            })
+          }
+          return fillText.call(this, text, x, y)
+        }
+        const p = window.round.player
+        p.x = corner === 'left' ? 40 : 22800 - 100
+        p.y = p.radius + 1
+        p.angle = p.target = -Math.PI / 2
+      }, corner)
+      await expect(page.locator('#reason')).toHaveText('You hit the border')
+      const hud = await page.locator('#depth').boundingBox()
+      const labels = await page.evaluate(() => window.labels)
+      expect(labels.length).toBeGreaterThan(0)
+      for (const label of labels) {
+        // The pill spans 15 px above its anchor.
+        expect(label.y - 15).toBeGreaterThan(hud.y + hud.height)
+        expect(label.timers).toBe(false)
       }
-      const { player: p, snakes } = window.round
-      const size = 22800
-      window.round.snakes = snakes.slice(0, 1)
-      for (const k in p.effects) p.effects[k] = 0
-      p.x = size - 100
-      p.y = p.radius + 1
-      p.angle = p.target = -Math.PI / 2
     })
-    await expect(page.locator('#reason')).toHaveText('You hit the border')
-    const hud = await page.locator('#depth').boundingBox()
-    // The pill spans 15 px above its anchor.
-    expect(await page.evaluate(() => window.label - 15)).toBeGreaterThan(hud.y + hud.height)
-  })
+  }
 })

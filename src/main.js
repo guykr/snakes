@@ -419,6 +419,9 @@ function feedback() {
         renderer.recap = { ...deathRecap(world, world.events), age: 0, still }
         deathTime = RECAP_SECONDS
         show('dying')
+        // Power timers can stack over the top-left of the field. Clear them
+        // so they can't cover the recap marks.
+        $('effects').hidden = true
       }
     }
   }
