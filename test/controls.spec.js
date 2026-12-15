@@ -549,13 +549,15 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
 })
 
 test.describe('phone recap', () => {
-  // Hit the top wall near either corner of a phone, with powers stacked in
-  // the top-left timers for the second case.
-  for (const [corner, width, height, powers] of [
-    ['right', 375, 667, []],
-    ['left', 320, 568, ['magnet', 'double', 'ghost']],
+  // Hit the top wall near a corner of a phone: the right one with the layer
+  // indicator in its narrow-screen spot, the left one with powers stacked in
+  // the top-left timers.
+  for (const [corner, width, height, x, powers] of [
+    ['right', 375, 667, 22800 - 100, []],
+    ['right', 320, 568, 22800 - 40, []],
+    ['left', 320, 568, 40, ['magnet', 'double', 'ghost']],
   ]) {
-    test(`a top ${corner} recap stays clear of the HUD and power timers`, async ({ page }) => {
+    test(`a top ${corner} recap at ${width} px stays clear of the HUD`, async ({ page }) => {
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.keyboard.press('Enter')
@@ -567,33 +569,49 @@ test.describe('phone recap', () => {
         for (const power of powers) p.activate(power)
       }, powers)
       if (powers.length) await expect(page.locator('#effects')).toContainText('Ghost')
-      await page.evaluate((corner) => {
-        // Record where the canvas draws the recap label, and whether the
-        // power timers are showing at that moment.
-        window.labels = []
+      await page.evaluate(async (x) => {
+        const { Renderer } = await import('/src/render.js')
+        // On each recap frame, record the screen boxes of the contact mark
+        // and the label, and every HUD element showing at that moment.
+        const ids = ['record', 'current', 'leader', 'help', 'sound', 'pause', 'depth', 'effects', 'bonus']
+        const hud = () =>
+          ids
+            .map((id) => document.getElementById(id))
+            .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width)
+            .map((el) => ({ id: el.id, ...el.getBoundingClientRect().toJSON() }))
+        window.frames = []
+        const drawRecap = Renderer.prototype.drawRecap
+        Renderer.prototype.drawRecap = function (recap, ...rest) {
+          const point = this.c.getTransform().transformPoint(recap)
+          const mark = { x: point.x / devicePixelRatio, y: point.y / devicePixelRatio, r: 24 }
+          window.frames.push({ mark, hud: hud() })
+          return drawRecap.call(this, recap, ...rest)
+        }
         const fillText = CanvasRenderingContext2D.prototype.fillText
-        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
           if (text === 'Border') {
-            window.labels.push({
-              y: this.getTransform().f / devicePixelRatio,
-              timers: !document.getElementById('effects').hidden,
-            })
+            const { e, f } = this.getTransform()
+            const half = (this.measureText(text).width + 22) / 2
+            const [cx, cy] = [e / devicePixelRatio, f / devicePixelRatio]
+            window.frames.at(-1).label = { left: cx - half, right: cx + half, top: cy - 15, bottom: cy + 13 }
           }
-          return fillText.call(this, text, x, y)
+          return fillText.call(this, text, ...rest)
         }
         const p = window.round.player
-        p.x = corner === 'left' ? 40 : 22800 - 100
+        p.x = x
         p.y = p.radius + 1
         p.angle = p.target = -Math.PI / 2
-      }, corner)
+      }, x)
       await expect(page.locator('#reason')).toHaveText('You hit the border')
-      const hud = await page.locator('#depth').boundingBox()
-      const labels = await page.evaluate(() => window.labels)
-      expect(labels.length).toBeGreaterThan(0)
-      for (const label of labels) {
-        // The pill spans 15 px above its anchor.
-        expect(label.y - 15).toBeGreaterThan(hud.y + hud.height)
-        expect(label.timers).toBe(false)
+      const frames = await page.evaluate(() => window.frames)
+      expect(frames.length).toBeGreaterThan(0)
+      const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      for (const { mark, label, hud } of frames) {
+        const ring = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
+        for (const box of hud) {
+          expect(overlaps(ring, box), `mark under #${box.id}`).toBe(false)
+          expect(overlaps(label, box), `label under #${box.id}`).toBe(false)
+        }
       }
     })
   }

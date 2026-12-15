@@ -465,9 +465,10 @@ function feedback() {
         renderer.recap = { ...deathRecap(world, world.events), age: 0, still }
         deathTime = RECAP_SECONDS
         show('dying')
-        // Power timers can stack over the top-left of the field. Clear them
-        // so they can't cover the recap marks.
-        $('effects').hidden = true
+        // Power timers and the layer indicator can sit over the top of the
+        // field, lower still on narrow phones. Clear them so they can't cover
+        // the recap marks.
+        $('effects').hidden = $('depth').hidden = true
       }
     }
   }
