@@ -11,6 +11,8 @@ const START_RADIUS = 15
 const START_REACH = 21
 const SCATTER_RANGE = 940
 export const LAYER_GRACE = 1.2
+// Rivals can't bite a new run's player until the opening settles.
+export const OPENING_GRACE = 10
 const LANDING_DELAY = 0.4 // Match the head reaching full depth in diveFrame.
 const WAVE_SECONDS = 0.52
 const PUSH_SECONDS = 0.3
@@ -74,6 +76,13 @@ const difference = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 const heading = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
 
+// Where a head met another body, recorded on deaths for the recap.
+function touch(head, body) {
+  let best = body
+  for (const point of body.path) if (dist2(point, head) < dist2(best, head)) best = point
+  return { x: (head.x + best.x) / 2, y: (head.y + best.y) / 2 }
+}
+
 // Populate deeper fields only as snakes or the camera reach each tile.
 function fillTile(grid, x, y, value) {
   const x0 = Math.max(x, 38),
@@ -121,6 +130,7 @@ export class Snake {
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
     this.layerGrace = 0
+    this.biteGrace = 0
     this.descending = false
     this.push = null
     this.pace = this.targetPace
@@ -254,6 +264,7 @@ export class Snake {
 
   move(dt, playerControlled = false) {
     this.layerGrace = Math.max(0, this.layerGrace - dt)
+    this.biteGrace = Math.max(0, this.biteGrace - dt)
     if (this.floatLeft > 0) {
       this.floatLeft -= dt
       if (this.floatLeft < 1e-9) {
@@ -326,6 +337,7 @@ export class Snake {
     return (
       this.canContact(other) &&
       this.length >= other.length * BITE_RATIO &&
+      !other.biteGrace &&
       !this.effects.ghost &&
       !other.effects.ghost
     )
@@ -386,6 +398,8 @@ export class World {
       new Snake(SIZE / 2 + 300, SIZE / 2 + 210, 3.4, this.rivalColors[2], 20),
     )
     this.snakes[1].name = names[0]
+    // Nova stays big for drama but can't bite until the opening settles.
+    this.player.biteGrace = OPENING_GRACE
     this.snakes[2].name = names[1]
     // A first glimpse below the starting lane.
     const deep = new Snake(SIZE / 2 + 85, SIZE / 2 - 130, 0.98, this.rivalColors[1], 205)
@@ -694,7 +708,7 @@ export class World {
     }
   }
 
-  kill(s, reason, hunter) {
+  kill(s, reason, hunter, cause) {
     s.dead = true
     if (s === this.player) this.reason = reason
     else this.respawns.push(this.time + rand(2, 4))
@@ -702,7 +716,7 @@ export class World {
     const gain = hunter ? Math.ceil(s.path.length / 3) * hunter.growthMultiplier : 0
     if (hunter) hunter.changeScore(gain)
     this.dropFood(s, hunter ? 2 : 3)
-    this.events.push({ type: 'death', snake: s, hunter, gain })
+    this.events.push({ type: 'death', snake: s, hunter, gain, cause })
   }
 
   dropFood(s, value) {
@@ -804,13 +818,22 @@ export class World {
       if (!s.layerGrace) {
         const obstacle = this.obstaclesAt(s.layer)?.contact(s, s.radius)
         if (obstacle?.type === 'repeller') this.repel(s, obstacle)
-        else if (obstacle) this.kill(s, 'You hit the spikes')
+        else if (obstacle) {
+          // Keep the spike as it was hit, before this step's zoom update.
+          const d = Math.sqrt(dist2(obstacle, s)) || 1
+          this.kill(s, 'You hit the spikes', null, {
+            obstacle: { x: obstacle.x, y: obstacle.y, radius: obstacle.radius },
+            x: s.x + ((obstacle.x - s.x) * s.radius) / d,
+            y: s.y + ((obstacle.y - s.y) * s.radius) / d,
+          })
+        }
       }
     }
     // Decide collisions at pre-meal sizes. The largest successful hunter
     // gets the bite when multiple heads reach the same prey in one step.
     const crashes = new Map(),
-      bites = new Map()
+      bites = new Map(),
+      blockers = new Map()
     for (const s of this.snakes) {
       if (s.dead) continue
       if (Math.min(s.x, s.y, SIZE - s.x, SIZE - s.y) <= s.radius) {
@@ -822,15 +845,21 @@ export class World {
         if (s === other || other.dead || other.effects.ghost || !s.hits(other)) continue
         if (s.canEat(other)) {
           if (!bites.has(other) || s.length > bites.get(other).length) bites.set(other, s)
-        } else crashes.set(s, 'You ran into a rival')
+        } else if (!blockers.has(s)) {
+          crashes.set(s, 'You ran into a rival')
+          blockers.set(s, other)
+        }
       }
     }
     for (const [prey, hunter] of bites) {
       if (!crashes.has(hunter) && !bites.has(hunter) && crashes.get(prey) !== 'You hit the border') {
-        this.kill(prey, hunter.name + ' ate you', hunter)
+        this.kill(prey, hunter.name + ' ate you', hunter, { by: hunter, ...touch(hunter, prey) })
       }
     }
-    for (const [snake, reason] of crashes) if (!snake.dead) this.kill(snake, reason)
+    for (const [snake, reason] of crashes) {
+      const by = blockers.get(snake)
+      if (!snake.dead) this.kill(snake, reason, null, by && { by, ...touch(snake, by) })
+    }
     // Drain only survivors, after normal collisions have resolved at pre-hit sizes.
     for (const hunter of this.snakes) {
       if (!hunter.dead && hunter.effects.ghost && hunter.boost) this.drain(hunter)

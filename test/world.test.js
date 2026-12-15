@@ -10,6 +10,7 @@ import {
   POWERS,
   layerStart,
   LAYER_GRACE,
+  OPENING_GRACE,
   VIEW_RADIUS,
 } from '../src/world.js'
 
@@ -246,6 +247,34 @@ test('a giant rival wins a head-on bite and the player sees who ate them', () =>
   assert.equal(w.reason, 'Nova ate you')
   assert.equal(w.leader, giant)
   assert.ok(giant.score > 110)
+})
+
+test('rivals cannot bite a new run until the opening grace ends', () => {
+  assert.equal(new World().player.biteGrace, OPENING_GRACE)
+  // A giant head crosses the middle of the player's body.
+  const cross = (grace) => {
+    const w = empty(),
+      p = w.player
+    p.biteGrace = grace
+    const mid = p.path[p.path.length >> 1]
+    const giant = new Snake(mid.x, mid.y, p.angle + Math.PI / 2, 1, 110)
+    giant.name = 'Nova'
+    w.snakes.push(giant)
+    return { w, p, giant }
+  }
+  const early = cross(OPENING_GRACE)
+  assert.equal(early.giant.canEat(early.p), false)
+  early.w.step()
+  // During the grace a hunter is just another rival, so its head crashes.
+  assert.equal(early.p.dead, false)
+  assert.ok(early.giant.dead)
+  assert.equal(early.p.biteGrace, OPENING_GRACE - STEP)
+
+  const late = cross(STEP / 2)
+  late.w.step()
+  assert.equal(late.p.biteGrace, 0)
+  assert.ok(late.p.dead)
+  assert.equal(late.w.reason, 'Nova ate you')
 })
 
 test('ghost prevents bites in either direction', () => {

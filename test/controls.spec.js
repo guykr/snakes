@@ -474,6 +474,149 @@ test('expiring Ghost flickers independently and steadies after extension', async
   expect(samples.extended).toEqual(samples.steady)
 })
 
+test('a death recap names the hunter in slow motion, or holds still with reduced motion', async ({ page }) => {
+  const recap = async (reducedMotion) => {
+    await page.emulateMedia({ reducedMotion })
+    await page.goto('/')
+    await page.evaluate(async () => {
+      const { World } = await import('/src/world.js')
+      const { Renderer } = await import('/src/render.js')
+      const step = World.prototype.step
+      World.prototype.step = function () {
+        window.round = this
+        step.call(this)
+      }
+      // Record each recap frame's presentation time and where the head lands.
+      window.frames = []
+      const game = Renderer.prototype.game
+      Renderer.prototype.game = function (world, dt) {
+        game.call(this, world, dt)
+        if (this.recap) window.frames.push({ dt, now: performance.now(), head: { ...this.head } })
+        window.recap = this.recap
+      }
+      // Track how far the food reveal runs ahead of the frozen world clock.
+      window.reveals = []
+      const drawFood = Renderer.prototype.drawFood
+      Renderer.prototype.drawFood = function (food, x, y, z, t) {
+        if (this.recap) window.reveals.push(t - window.round.time)
+        return drawFood.call(this, food, x, y, z, t)
+      }
+    })
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.round)
+    await page.evaluate(() => {
+      const w = window.round,
+        p = w.player
+      // Skip the opening grace and send a giant across the middle of the body.
+      p.biteGrace = 0
+      const mid = p.path[p.path.length >> 1]
+      const giant = new p.constructor(mid.x, mid.y, p.angle + Math.PI / 2, 1, 110)
+      giant.name = 'Nova'
+      w.snakes = [p, giant]
+    })
+    await expect(page.locator('#reason')).toHaveText('Nova ate you')
+    return page.evaluate(() => {
+      const f = window.frames
+      const real = (f.at(-1).now - f[0].now) / 1000
+      const shown = f.slice(1).reduce((sum, frame) => sum + frame.dt, 0)
+      const moved = (frame) => Math.hypot(frame.head.x - f[0].head.x, frame.head.y - f[0].head.y)
+      return {
+        name: window.recap.name,
+        killer: window.recap.killer.name,
+        still: window.recap.still,
+        real,
+        pace: shown / real,
+        glide: moved(f.at(-1)) - moved(f[1]),
+        revealSteady: window.reveals.every((r, i) => !i || r >= window.reveals[i - 1]),
+        revealEnd: window.reveals.at(-1),
+      }
+    })
+  }
+  const motion = await recap('no-preference')
+  expect(motion).toMatchObject({ name: 'Nova', killer: 'Nova', still: false })
+  expect(motion.real).toBeGreaterThan(1.4)
+  expect(motion.pace).toBeGreaterThan(0.4)
+  expect(motion.pace).toBeLessThan(0.7)
+  expect(motion.glide).toBeGreaterThan(5)
+  // The dropped trail stays revealed through the hold after the dissolve.
+  expect(motion.revealSteady).toBe(true)
+  expect(motion.revealEnd).toBeCloseTo(0.86, 5)
+
+  const reduced = await recap('reduce')
+  expect(reduced).toMatchObject({ name: 'Nova', killer: 'Nova', still: true })
+  expect(reduced.pace).toBeGreaterThan(0.85)
+  expect(reduced.glide).toBe(0)
+})
+
+test.describe('phone recap', () => {
+  // Hit the top wall near a corner of a phone: the right one with the layer
+  // indicator in its narrow-screen spot, the left one with powers stacked in
+  // the top-left timers.
+  for (const [corner, width, height, x, powers] of [
+    ['right', 375, 667, 22800 - 100, []],
+    ['right', 320, 568, 22800 - 40, []],
+    ['left', 320, 568, 40, ['magnet', 'double', 'ghost']],
+  ]) {
+    test(`a top ${corner} recap at ${width} px stays clear of the HUD`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => window.round)
+      await page.evaluate((powers) => {
+        const p = window.round.player
+        window.round.snakes = [p]
+        for (const k in p.effects) p.effects[k] = 0
+        for (const power of powers) p.activate(power)
+      }, powers)
+      if (powers.length) await expect(page.locator('#effects')).toContainText('Ghost')
+      await page.evaluate(async (x) => {
+        const { Renderer } = await import('/src/render.js')
+        // On each recap frame, record the screen boxes of the contact mark
+        // and the label, and every HUD element showing at that moment.
+        const ids = ['record', 'current', 'leader', 'help', 'sound', 'pause', 'depth', 'effects', 'bonus']
+        const hud = () =>
+          ids
+            .map((id) => document.getElementById(id))
+            .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width)
+            .map((el) => ({ id: el.id, ...el.getBoundingClientRect().toJSON() }))
+        window.frames = []
+        const drawRecap = Renderer.prototype.drawRecap
+        Renderer.prototype.drawRecap = function (recap, ...rest) {
+          const point = this.c.getTransform().transformPoint(recap)
+          const mark = { x: point.x / devicePixelRatio, y: point.y / devicePixelRatio, r: 24 }
+          window.frames.push({ mark, hud: hud() })
+          return drawRecap.call(this, recap, ...rest)
+        }
+        const fillText = CanvasRenderingContext2D.prototype.fillText
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+          if (text === 'Border') {
+            const { e, f } = this.getTransform()
+            const half = (this.measureText(text).width + 22) / 2
+            const [cx, cy] = [e / devicePixelRatio, f / devicePixelRatio]
+            window.frames.at(-1).label = { left: cx - half, right: cx + half, top: cy - 15, bottom: cy + 13 }
+          }
+          return fillText.call(this, text, ...rest)
+        }
+        const p = window.round.player
+        p.x = x
+        p.y = p.radius + 1
+        p.angle = p.target = -Math.PI / 2
+      }, x)
+      await expect(page.locator('#reason')).toHaveText('You hit the border')
+      const frames = await page.evaluate(() => window.frames)
+      expect(frames.length).toBeGreaterThan(0)
+      const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      for (const { mark, label, hud } of frames) {
+        const ring = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
+        for (const box of hud) {
+          expect(overlaps(ring, box), `mark under #${box.id}`).toBe(false)
+          expect(overlaps(label, box), `label under #${box.id}`).toBe(false)
+        }
+      }
+    })
+  }
+})
+
 test('the header shows the peak after a drain, and records survive Main menu and reload', async ({
   page,
 }) => {
