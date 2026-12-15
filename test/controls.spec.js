@@ -179,6 +179,11 @@ test('earn a heart, continue once in the same arena, then start fresh', async ({
   await expect(page.locator('#bonusLabel')).toHaveText('Second Chance ready')
   await page.evaluate(() => (window.round.player.x = 1))
   await expect(page.locator('#title')).toHaveText('Second Chance')
+  // Escape must not throw the Second Chance away, even when repeated.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#finish')).toHaveJSProperty('open', true)
+  await expect(page.locator('#title')).toHaveText('Second Chance')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.locator('#score')).toHaveText('100')
   await expect(page.locator('#bonus')).toBeHidden()
@@ -467,4 +472,94 @@ test('expiring Ghost flickers independently and steadies after extension', async
   expect(samples.dim.trails).toBeLessThan(samples.steady.trails / 2)
   expect(samples.bright).toEqual(samples.steady)
   expect(samples.extended).toEqual(samples.steady)
+})
+
+test('the header shows the peak after a drain, and records survive Main menu and reload', async ({
+  page,
+}) => {
+  const run = async (peak, score) => {
+    await page.locator('#start').click()
+    await page.waitForFunction(() => window.round?.player.score === 0)
+    return page.evaluate(
+      ([peak, score]) => {
+        const w = window.round
+        const p = w.player
+        w.snakes = [p]
+        w.food = new w.food.constructor([])
+        p.score = peak
+        p.score = score
+        return p.peak
+      },
+      [peak, score],
+    )
+  }
+  let peak = await run(90, 40)
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#title')).toHaveText('New best!')
+  await page.locator('#home').click()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+  // Leaving a paused run through the menu keeps its record.
+  peak = await run(95, 95)
+  await page.locator('#pause').click()
+  await page.locator('#home').click()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+  // So does closing the page mid-run.
+  peak = await run(98, 98)
+  await page.reload()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+})
+
+test('resizing a paused run redraws the arena', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.setViewportSize({ width: 900, height: 640 })
+  const lit = () =>
+    page.locator('#field').evaluate((canvas) => {
+      const { width, height } = canvas
+      const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data
+      let sum = 0
+      for (let i = 0; i < pixels.length; i += 4 * 97) sum += pixels[i] + pixels[i + 1] + pixels[i + 2]
+      return { width: width / devicePixelRatio, lit: sum > 0 }
+    })
+  await expect.poll(lit).toEqual({ width: 900, lit: true })
+})
+
+test('buttons release focus during play so Enter cannot press them', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.locator('#again').click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#finish')).toHaveJSProperty('open', false)
+  const label = await page.locator('#sound').getAttribute('aria-label')
+  await page.locator('#sound').click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#sound')).not.toHaveAttribute('aria-label', label)
+})
+
+test('boost sparks keep the same rate at 60 Hz and 144 Hz', async ({ page }) => {
+  const counts = await page.evaluate(async () => {
+    const { Renderer } = await import('/src/render.js')
+    const { World } = await import('/src/world.js')
+    const r = new Renderer(document.createElement('canvas'))
+    const w = new World(0, false)
+    w.player.boost = true
+    let total = 0
+    const burst = r.burst
+    r.burst = function (x, y, color, n) {
+      total += n
+      burst.call(this, x, y, color, n)
+    }
+    const second = (hz) => {
+      total = 0
+      for (let i = 0; i < hz; i++) r.game(w, 1 / hz)
+      return total
+    }
+    return [second(60), second(144)]
+  })
+  expect(Math.abs(counts[0] - counts[1])).toBeLessThanOrEqual(1)
+  expect(counts[0]).toBeGreaterThanOrEqual(119)
 })

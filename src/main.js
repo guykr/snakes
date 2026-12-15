@@ -8,7 +8,16 @@ import { World, STEP, BONUS_SCORE, FLOAT_SECONDS, REVIVE_SECONDS, layerStart } f
 
 const $ = (id) => document.getElementById(id)
 const renderer = new Renderer($('field'))
-window.addEventListener('resize', () => renderer.resize())
+// Repainting the sky is costly, so wait for the window to settle. Paused and
+// finished runs don't draw every frame: redraw them on the resized canvas.
+let resizing
+window.addEventListener('resize', () => {
+  clearTimeout(resizing)
+  resizing = setTimeout(() => {
+    renderer.resize()
+    if (state === 'paused' || state === 'over') renderer.game(world, 0)
+  }, 150)
+})
 let color = 0
 function select(i) {
   color = (i + palette.length) % palette.length
@@ -44,7 +53,8 @@ const read = (key) => {
   }
 }
 let muted = read('mute') === 'true'
-let best = Number(read('best')) || 0
+let best = Number(read('best')) || 0,
+  runBest = best
 let state = 'menu',
   world,
   previous = 0,
@@ -75,6 +85,7 @@ $('sound').onclick = () => {
   muted = !muted
   if (!muted) unlock()
   setMuted(muted)
+  if (state === 'playing') $('sound').blur()
   sound('choose')
   save('mute', muted)
   audioIcon()
@@ -147,6 +158,8 @@ function show(mode) {
   $('bonus').hidden = mode !== 'playing' || world.continueUsed
   $('field').style.cursor = menu ? 'default' : 'crosshair'
   $('finish').close()
+  // Closing the dialog refocuses #pause, and Enter or Space would press it.
+  if (mode === 'playing') document.activeElement.blur()
   clearControls()
   accumulator = 0
 }
@@ -157,6 +170,7 @@ function start() {
   save('color', color)
   world = new World(color)
   world.player.style = style
+  runBest = best
   biteUntil = 0
   renderer.zoom = null
   renderer.clearEffects()
@@ -171,11 +185,11 @@ function start() {
 function finish(paused) {
   show(paused ? 'paused' : 'over')
   const score = world.player.score
-  const record = world.player.peak > best
-  if (!paused && record) {
-    best = world.player.peak
-    $('best').textContent = score
-    save('best', best)
+  // Saves on leaving the page don't count: celebrate those records here.
+  const record = world.player.peak > runBest
+  if (!paused) {
+    saveBest()
+    runBest = best
   }
   const offer = !paused && world.hasContinue
   $('life').toggleAttribute('hidden', !offer)
@@ -193,6 +207,12 @@ function finish(paused) {
   $('again').textContent = paused ? 'Resume' : offer ? 'Start over' : 'Play again'
   $('finish').showModal()
 }
+function saveBest() {
+  if (!world || world.player.peak <= best) return
+  best = world.player.peak
+  $('best').textContent = best
+  save('best', best)
+}
 function pause() {
   if (state === 'playing') finish(true)
 }
@@ -200,6 +220,7 @@ $('start').onclick = start
 $('pause').onclick = pause
 $('continue').onclick = () => {
   if (state !== 'over' || !world.revive()) return
+  if (!muted) unlock()
   biteUntil = 0
   renderer.head = null
   renderer.clearEffects()
@@ -208,15 +229,32 @@ $('continue').onclick = () => {
   sound('revive')
   document.activeElement.blur()
 }
-$('again').onclick = () => (state === 'paused' ? show('playing') : start())
-$('home').onclick = () => show('menu')
+// iOS suspends audio in the background. Resume it on this tap.
+$('again').onclick = () => {
+  if (state !== 'paused') return start()
+  if (!muted) unlock()
+  show('playing')
+}
+$('home').onclick = () => {
+  saveBest()
+  show('menu')
+}
+// Escape resumes a pause or leaves a finished run, but never throws away a
+// Second Chance. The browser may also force the dialog closed on a repeated
+// Escape, so handle every close that didn't come from show().
 $('finish').oncancel = (e) => {
-  e.preventDefault()
-  show(state === 'paused' ? 'playing' : 'menu')
+  if (state === 'over' && world.hasContinue) e.preventDefault()
+}
+$('finish').onclose = () => {
+  if (state === 'paused') show('playing')
+  else if (state === 'over') world.hasContinue ? $('finish').showModal() : show('menu')
 }
 window.addEventListener('blur', pause)
+window.addEventListener('pagehide', saveBest)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause()
+  if (!document.hidden) return
+  saveBest()
+  pause()
 })
 
 const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS']
@@ -250,7 +288,10 @@ window.addEventListener('keydown', (e) => {
     if (e.code !== 'Space') mouse = null
   }
 })
-window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  if (e.code === 'Space' && state === 'playing') e.preventDefault()
+})
 
 const field = $('field')
 field.oncontextmenu = (e) => e.preventDefault()

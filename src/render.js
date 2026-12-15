@@ -284,6 +284,7 @@ export class Renderer {
 
   clearEffects() {
     this.particles = []
+    this.sparks = 0
     this.drains = []
     this.deaths = []
   }
@@ -583,7 +584,11 @@ export class Renderer {
       c.restore()
     }
     if (p.boost && !p.dead) {
-      this.burst(p.x - p.radius * Math.cos(p.angle), p.y - p.radius * Math.sin(p.angle), p.color, 2)
+      // Emit 120 sparks a second at any refresh rate, carrying the fraction.
+      this.sparks += 120 * dt
+      const n = Math.floor(this.sparks)
+      this.sparks -= n
+      this.burst(p.x - p.radius * Math.cos(p.angle), p.y - p.radius * Math.sin(p.angle), p.color, n)
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const b = this.particles[i]
