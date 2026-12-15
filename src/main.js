@@ -186,12 +186,11 @@ function start() {
 function finish(paused) {
   show(paused ? 'paused' : 'over')
   const score = world.player.score
+  if (!paused) saveBest()
   // Saves on leaving the page don't count: celebrate those records here.
-  const record = world.player.peak > runBest
-  if (!paused) {
-    saveBest()
-    runBest = best
-  }
+  // Another tab's higher record does count.
+  const record = world.player.peak > runBest && world.player.peak === best
+  if (!paused) runBest = best
   const offer = !paused && world.hasContinue
   $('life').toggleAttribute('hidden', !offer)
   $('offer').hidden = !offer

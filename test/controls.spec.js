@@ -566,21 +566,12 @@ test('boost sparks keep the same rate at 60 Hz and 144 Hz', async ({ page }) => 
   expect(counts[0]).toBeGreaterThanOrEqual(119)
 })
 
-test('a record saved in another tab is kept when this tab saves a lower one', async ({ page, context }) => {
+test('a record saved in another tab is kept, and a lower run here is not a new best', async ({
+  page,
+  context,
+}) => {
   const other = await context.newPage()
   await other.goto('/')
-  const leave = async (tab, score) => {
-    await tab.locator('#start').click()
-    await tab.waitForFunction(() => window.round)
-    await tab.evaluate((score) => {
-      const w = window.round
-      w.snakes = [w.player]
-      w.food = new w.food.constructor([])
-      w.player.score = score
-    }, score)
-    await tab.locator('#pause').click()
-    await tab.locator('#home').click()
-  }
   // Both tabs are open before either has a record. Hook the second like beforeEach.
   await other.evaluate(async () => {
     const { World } = await import('/src/world.js')
@@ -590,9 +581,27 @@ test('a record saved in another tab is kept when this tab saves a lower one', as
       step.call(this)
     }
   })
-  await leave(other, 95)
+  const pauseAt = async (tab, score) => {
+    await tab.locator('#start').click()
+    await tab.waitForFunction(() => window.round)
+    await tab.evaluate((score) => {
+      const w = window.round
+      w.snakes = [w.player]
+      w.food = new w.food.constructor([])
+      w.player.score = score
+    }, score)
+    await tab.locator('#pause').click()
+  }
+  await pauseAt(page, 50)
+  await pauseAt(other, 95)
+  await other.locator('#home').click()
   await expect(other.locator('#best')).toHaveText('95')
-  await leave(page, 50)
+  await page.locator('#again').click()
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#reason')).toHaveText('You hit the border')
+  await expect(page.locator('#title')).toHaveText('Game over')
+  await expect(page.locator('#summary')).toContainText('Best95')
+  await page.locator('#home').click()
   await expect(page.locator('#best')).toHaveText('95')
   expect(await page.evaluate(() => localStorage.getItem('rush-best'))).toBe('95')
 })
