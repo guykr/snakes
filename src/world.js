@@ -102,6 +102,11 @@ function cameraZoom(snake) {
   return snake.viewZoom ?? 1 / zoomFactor(snake.length)
 }
 
+// Half the diagonal of a 16:9 desktop view at the starting zoom, in arena
+// units. Spawning and recycling use this fixed view so the rules don't
+// depend on the window size.
+export const VIEW_RADIUS = 810
+
 export function cameraScale(snake, w, h) {
   const side = Math.min(w, h)
   const base = side / (side < 600 ? 510 : 790)
@@ -389,6 +394,10 @@ export class World {
     for (let i = 3; i < RIVALS; i++) this.spawn()
   }
 
+  get viewRadius() {
+    return VIEW_RADIUS / cameraZoom(this.player) + 200
+  }
+
   foodAt(layer) {
     if (!this.fields.has(layer)) {
       const value = pelletValue(layer)
@@ -518,7 +527,9 @@ export class World {
         : rand(low, low ? 1.75 * low : 50),
     )
     const margin = 445 + 1.65 * Math.sqrt(score)
-    const minDistance = Math.max(750, this.viewRadius || 0)
+    // Zoomed far out, the view can cover the whole arena. Stay as far away as
+    // a centered player allows, so a few tries still land.
+    const minDistance = Math.min(this.viewRadius, SIZE / 2 - margin)
     const range = Math.max(2180, minDistance * 1.32)
     const around = (axis) =>
       rand(Math.max(margin, p[axis] - range), Math.min(SIZE - margin, p[axis] + range))
@@ -837,7 +848,7 @@ export class World {
       const depth = s.layer - this.player.layer
       const interval = depth ? 6 : s !== this.player && s.layer >= 5 ? 4 : 1
       if (depth <= deepest && (this.tick + i) % interval === 0) {
-        this.eat(s, depth ? STEP : STEP * interval)
+        this.eat(s, STEP * interval)
       }
       if (s.layer > this.player.layer + deepest) {
         this.snakes.splice(i, 1)
@@ -873,7 +884,7 @@ export class World {
       let above = 0
       for (let i = this.snakes.length - 1; i >= 0; i--) {
         const s = this.snakes[i]
-        const cutoff = Math.max(3150, (this.viewRadius || 0) * 2) ** 2
+        const cutoff = Math.max(3150, this.viewRadius * 2) ** 2
         if (
           s !== this.player &&
           (surplus.has(s) ||
