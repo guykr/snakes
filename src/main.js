@@ -170,6 +170,7 @@ function start() {
   save('color', color)
   world = new World(color)
   world.player.style = style
+  saveBest()
   runBest = best
   biteUntil = 0
   renderer.zoom = null
@@ -207,11 +208,14 @@ function finish(paused) {
   $('again').textContent = paused ? 'Resume' : offer ? 'Start over' : 'Play again'
   $('finish').showModal()
 }
+// Another tab may have saved a higher record since this page loaded.
 function saveBest() {
-  if (!world || world.player.peak <= best) return
-  best = world.player.peak
+  const stored = Number(read('best')) || 0
+  const top = Math.max(stored, best, world ? world.player.peak : 0)
+  if (top > stored) save('best', top)
+  if (top === best) return
+  best = top
   $('best').textContent = best
-  save('best', best)
 }
 function pause() {
   if (state === 'playing') finish(true)
@@ -246,6 +250,8 @@ $('finish').oncancel = (e) => {
   if (state === 'over' && world.hasContinue) e.preventDefault()
 }
 $('finish').onclose = () => {
+  // A close queued by Resume can arrive after a blur has paused again.
+  if ($('finish').open) return
   if (state === 'paused') show('playing')
   else if (state === 'over') world.hasContinue ? $('finish').showModal() : show('menu')
 }

@@ -478,8 +478,10 @@ test('the header shows the peak after a drain, and records survive Main menu and
   page,
 }) => {
   const run = async (peak, score) => {
+    // A pellet at spawn can score on the first tick: wait for the new World itself.
+    await page.evaluate(() => (window.round = null))
     await page.locator('#start').click()
-    await page.waitForFunction(() => window.round?.player.score === 0)
+    await page.waitForFunction(() => window.round)
     return page.evaluate(
       ([peak, score]) => {
         const w = window.round
@@ -562,4 +564,50 @@ test('boost sparks keep the same rate at 60 Hz and 144 Hz', async ({ page }) => 
   })
   expect(Math.abs(counts[0] - counts[1])).toBeLessThanOrEqual(1)
   expect(counts[0]).toBeGreaterThanOrEqual(119)
+})
+
+test('a record saved in another tab is kept when this tab saves a lower one', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  const leave = async (tab, score) => {
+    await tab.locator('#start').click()
+    await tab.waitForFunction(() => window.round)
+    await tab.evaluate((score) => {
+      const w = window.round
+      w.snakes = [w.player]
+      w.food = new w.food.constructor([])
+      w.player.score = score
+    }, score)
+    await tab.locator('#pause').click()
+    await tab.locator('#home').click()
+  }
+  // Both tabs are open before either has a record. Hook the second like beforeEach.
+  await other.evaluate(async () => {
+    const { World } = await import('/src/world.js')
+    const step = World.prototype.step
+    World.prototype.step = function () {
+      window.round = this
+      step.call(this)
+    }
+  })
+  await leave(other, 95)
+  await expect(other.locator('#best')).toHaveText('95')
+  await leave(page, 50)
+  await expect(page.locator('#best')).toHaveText('95')
+  expect(await page.evaluate(() => localStorage.getItem('rush-best'))).toBe('95')
+})
+
+test('a blur right after Resume keeps the game paused', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.locator('#again').evaluate((button) => {
+    button.click()
+    window.dispatchEvent(new Event('blur'))
+  })
+  const tick = await page.evaluate(() => window.round.tick)
+  await page.waitForTimeout(300)
+  await expect(page.locator('#finish')).toHaveJSProperty('open', true)
+  await expect(page.locator('#title')).toHaveText('Paused')
+  expect(await page.evaluate(() => window.round.tick)).toBe(tick)
 })
