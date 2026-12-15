@@ -51,7 +51,7 @@ Each rival can be drained once per uninterrupted Ghost effect, including extensi
 
 The camera pulls back as your snake grows longer and thicker. Cruise and boost speed scale with zoom, with a gradual bonus of up to 12%. Double your snake's thickness and you can pick up food from twice as far away. Power-ups get a little extra reach, and Magnet pulls food from beyond your pickup area.
 
-After the first three seconds, rivals anticipate your route and dash across it. Smaller rivals try to evade you. Once you have 90 points, some new rivals start closer to your size.
+No rival can eat you during the first ten seconds of a run. Until then a hunter counts as an ordinary rival, so its head crashes into your body and its red ! appears only when the grace ends. After the first three seconds, rivals anticipate your route and dash across it. Smaller rivals try to evade you. Once you have 90 points, some new rivals start closer to your size.
 
 The radar shows nearby snakes and approaching boundaries. The game keeps the best score, head, color, and sound setting in local storage when available.
 

@@ -11,6 +11,8 @@ const START_RADIUS = 15
 const START_REACH = 21
 const SCATTER_RANGE = 940
 export const LAYER_GRACE = 1.2
+// Rivals can't bite a new run's player until the opening settles.
+export const OPENING_GRACE = 10
 const LANDING_DELAY = 0.4 // Match the head reaching full depth in diveFrame.
 const WAVE_SECONDS = 0.52
 const PUSH_SECONDS = 0.3
@@ -116,6 +118,7 @@ export class Snake {
     Object.assign(this, { x, y, angle, target: angle, color, score })
     this.name = 'Rival'
     this.layerGrace = 0
+    this.biteGrace = 0
     this.descending = false
     this.push = null
     this.pace = this.targetPace
@@ -249,6 +252,7 @@ export class Snake {
 
   move(dt, playerControlled = false) {
     this.layerGrace = Math.max(0, this.layerGrace - dt)
+    this.biteGrace = Math.max(0, this.biteGrace - dt)
     if (this.floatLeft > 0) {
       this.floatLeft -= dt
       if (this.floatLeft < 1e-9) {
@@ -321,6 +325,7 @@ export class Snake {
     return (
       this.canContact(other) &&
       this.length >= other.length * BITE_RATIO &&
+      !other.biteGrace &&
       !this.effects.ghost &&
       !other.effects.ghost
     )
@@ -381,6 +386,8 @@ export class World {
       new Snake(SIZE / 2 + 300, SIZE / 2 + 210, 3.4, this.rivalColors[2], 20),
     )
     this.snakes[1].name = names[0]
+    // Nova stays big for drama but can't bite until the opening settles.
+    this.player.biteGrace = OPENING_GRACE
     this.snakes[2].name = names[1]
     // A first glimpse below the starting lane.
     const deep = new Snake(SIZE / 2 + 85, SIZE / 2 - 130, 0.98, this.rivalColors[1], 205)
