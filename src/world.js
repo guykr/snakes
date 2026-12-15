@@ -1,6 +1,22 @@
 import { FoodGrid, TILE } from './food.js'
 import { ObstacleField } from './obstacles.js'
 export const SIZE = 22800
+const CENTER = SIZE / 2
+// Keep a shared origin so dives line up with the silhouettes below.
+// Entry scores quadruple per dive, so the growth in head width doubles.
+const arenas = []
+export function arenaFor(layer) {
+  if (!arenas[layer]) {
+    const size = SIZE + (SIZE / 5) * (2 ** Math.max(0, layer - 2) - 1)
+    arenas[layer] = { size, min: CENTER - size / 2, max: CENTER + size / 2 }
+  }
+  return arenas[layer]
+}
+
+function edgeDistance({ min, max }, x, y) {
+  return Math.min(x - min, y - min, max - x, max - y)
+}
+
 export const STEP = 1 / 120
 export const BONUS_SCORE = 100
 export const REVIVE_SECONDS = 3
@@ -25,7 +41,7 @@ const RIVALS = 18
 const FOOD_POINTS = 43200
 const POWER_COUNT = 360
 // As the camera pulls back, group the same field's points into fewer pickups.
-// Stop thinning once the view approaches the size of the arena.
+// Cap the value as the camera approaches its zoom limit.
 const pelletValue = (layer) => 2 ** Math.min(6, Math.max(1, layer - 1))
 // Keep the same depth range that spawn() populates. Otherwise a single
 // background rival can keep opening larger fields indefinitely.
@@ -84,12 +100,13 @@ function touch(head, body) {
 }
 
 // Populate deeper fields only as snakes or the camera reach each tile.
-function fillTile(grid, x, y, value) {
-  const x0 = Math.max(x, 38),
-    x1 = Math.min(x + TILE, SIZE - 38)
-  const y0 = Math.max(y, 38),
-    y1 = Math.min(y + TILE, SIZE - 38)
+function fillTile(grid, x, y, value, { min, max }) {
+  const x0 = Math.max(x, min + 38),
+    x1 = Math.min(x + TILE, max - 38)
+  const y0 = Math.max(y, min + 38),
+    y1 = Math.min(y + TILE, max - 38)
   if (x0 >= x1 || y0 >= y1) return
+  // Preserve points per unit of area as the field expands.
   const fraction = ((x1 - x0) * (y1 - y0)) / (SIZE - 76) ** 2
   const add = (power) =>
     grid.add({ x: rand(x0, x1), y: rand(y0, y1), color: pick(colors), value, power })
@@ -195,12 +212,19 @@ export class Snake {
 
   arrive(previous) {
     if (this.layer === previous) return
+    const { min, max, size } = arenaFor(this.layer)
+    if (size < arenaFor(previous).size) {
+      // A lift or drain beyond the smaller walls needs room to turn at boost.
+      const margin = this.radius + 324 * this.pace * LAYER_GRACE
+      const inside = (n) => Math.max(min + margin, Math.min(max - margin, n))
+      const dx = inside(this.x) - this.x, dy = inside(this.y) - this.y
+      if (dx || dy) this.translate(dx, dy)
+    }
     this.layerGrace = LAYER_GRACE
     this.descending = this.layer > previous
     this.push = null
   }
 
-  // Move the entire trail together to preserve sample spacing and hit tests.
   drift(obstacles) {
     const push = this.push
     push.age += STEP
@@ -213,14 +237,19 @@ export class Snake {
     const x = this.x + dx, y = this.y + dy
     // A wave can't force a head through a wall or into a spike.
     if (
-      Math.min(x, y, SIZE - x, SIZE - y) <= this.radius + SPACE ||
+      edgeDistance(arenaFor(this.layer), x, y) <= this.radius + SPACE ||
       obstacles?.contact({ x, y }, this.radius)
     ) {
       this.push = null
       return
     }
-    this.x = x
-    this.y = y
+    this.translate(dx, dy)
+  }
+
+  // Move the entire trail together to preserve sample spacing and hit tests.
+  translate(dx, dy) {
+    this.x += dx
+    this.y += dy
     this.minX += dx
     this.maxX += dx
     this.minY += dy
@@ -412,10 +441,17 @@ export class World {
     return VIEW_RADIUS / cameraZoom(this.player) + 200
   }
 
+  get spawnRadius() {
+    // Spread giant rivals farther out as the arena opens up.
+    const spacing = 1 + 0.1 * Math.min(4, Math.max(0, this.player.layer - 3))
+    return this.viewRadius * spacing
+  }
+
   foodAt(layer) {
     if (!this.fields.has(layer)) {
       const value = pelletValue(layer)
-      const populate = (grid, x, y) => fillTile(grid, x, y, value)
+      const arena = arenaFor(layer)
+      const populate = (grid, x, y) => fillTile(grid, x, y, value, arena)
       this.fields.set(layer, new FoodGrid([], this.populated ? populate : null))
     }
     return this.fields.get(layer)
@@ -425,7 +461,7 @@ export class World {
     if (layer < 2 || !this.populated) return null
     if (!this.obstacleFields.has(layer)) {
       const scale = zoomFactor(185 + layerStart(layer) * 5)
-      this.obstacleFields.set(layer, new ObstacleField(layer, SIZE, scale))
+      this.obstacleFields.set(layer, new ObstacleField(layer, arenaFor(layer), scale))
     }
     const field = this.obstacleFields.get(layer)
     if (layer === this.player.layer) field.setZoom(cameraZoom(this.player))
@@ -469,16 +505,17 @@ export class World {
 
     // Pick a clear spot near the action, with the head facing into the field.
     // The curved starting trail fits even if the old snake was longer than the map.
-    const bend = Math.min(SIZE / 10, Math.max(480, old.radius * 8))
+    const { min, max, size } = arenaFor(layerForScore(old.score))
+    const bend = Math.min(size / 10, Math.max(480, old.radius * 8))
     const margin = 2 * bend + old.radius
-    const inside = (n) => Math.max(margin, Math.min(SIZE - margin, n))
-    const towardCenter = Math.atan2(SIZE / 2 - old.y, SIZE / 2 - old.x)
+    const inside = (n) => Math.max(min + margin, Math.min(max - margin, n))
+    const towardCenter = Math.atan2(CENTER - old.y, CENTER - old.x)
     let next
     for (let i = 0; i < 12; i++) {
       const angle = towardCenter + (i * Math.PI) / 6
       const x = inside(old.x + Math.cos(angle) * bend * 1.8)
       const y = inside(old.y + Math.sin(angle) * bend * 1.8)
-      next = new Snake(x, y, Math.atan2(SIZE / 2 - y, SIZE / 2 - x), old.color, old.score, 0)
+      next = new Snake(x, y, Math.atan2(CENTER - y, CENTER - x), old.color, old.score, 0)
       if (this.obstaclesAt(next.layer)?.contact(next, next.radius * 2)) continue
       if (!this.snakes.some((s) => next.hits(s, next, 150))) break
     }
@@ -512,12 +549,13 @@ export class World {
     return best
   }
 
-  scatter({ power, value = pelletValue(1) } = {}, origin, grid = this.food) {
+  scatter({ power, value = pelletValue(1) } = {}, origin, layer = this.player.layer) {
+    const { min, max } = arenaFor(layer)
     const position = (axis) =>
       origin
-        ? rand(Math.max(38, origin[axis] - SCATTER_RANGE), Math.min(SIZE - 38, origin[axis] + SCATTER_RANGE))
-        : rand(38, SIZE - 38)
-    grid.add({
+        ? rand(Math.max(min + 38, origin[axis] - SCATTER_RANGE), Math.min(max - 38, origin[axis] + SCATTER_RANGE))
+        : rand(min + 38, max - 38)
+    this.foodAt(layer).add({
       x: position('x'),
       y: position('y'),
       color: pick(colors),
@@ -541,12 +579,11 @@ export class World {
         : rand(low, low ? 1.75 * low : 50),
     )
     const margin = 445 + 1.65 * Math.sqrt(score)
-    // Zoomed far out, the view can cover the whole arena. Stay as far away as
-    // a centered player allows, so a few tries still land.
-    const minDistance = Math.min(this.viewRadius, SIZE / 2 - margin)
+    const { min, max, size } = arenaFor(layer)
+    const minDistance = Math.min(this.spawnRadius, size / 2 - margin)
     const range = Math.max(2180, minDistance * 1.32)
     const around = (axis) =>
-      rand(Math.max(margin, p[axis] - range), Math.min(SIZE - margin, p[axis] + range))
+      rand(Math.max(min + margin, p[axis] - range), Math.min(max - margin, p[axis] + range))
     for (let i = 0; i < 32; i++) {
       const x = around('x'),
         y = around('y')
@@ -629,7 +666,7 @@ export class World {
       const a = s.angle + delta
       const probe = { x: s.x + Math.cos(a) * look, y: s.y + Math.sin(a) * look }
       let score = -Math.abs(difference(a, target)) - 0.24 * Math.abs(delta)
-      const edge = Math.min(probe.x, probe.y, SIZE - probe.x, SIZE - probe.y)
+      const edge = edgeDistance(arenaFor(s.layer), probe.x, probe.y)
       const obstacle = obstacles?.contact(probe, s.radius * 1.45)
       if (obstacle) score -= obstacle.type === 'spikes' ? 12 : 3
       if (edge < s.radius + 32) score -= 4 + (s.radius + 32 - edge) * 0.1
@@ -674,7 +711,7 @@ export class World {
       grid.remove(f)
       // Once a mouth is comparable to the scatter area, local replacements
       // can be swallowed again every tick. Replenish across the field instead.
-      if (!f.expires) this.scatter(f, reach > SCATTER_RANGE / 2 ? null : f, grid)
+      if (!f.expires) this.scatter(f, reach > SCATTER_RANGE / 2 ? null : f, s.layer)
     }
     // Apply all pickups collected together before scoring this step's food.
     s.changeScore(nutrition * s.growthMultiplier)
@@ -723,6 +760,7 @@ export class World {
     // Space the balls by diameter along the actual trail. Pack the same
     // total nutrition into fewer, larger bites as the body thickens.
     const grid = this.foodAt(s.layer)
+    const { min, max } = arenaFor(s.layer)
     const last = s.path.length - 1
     const budget = Math.ceil(s.path.length / 3)
     const radius = s.radius
@@ -743,7 +781,7 @@ export class World {
       const phase = i * 2.399963 + s.angle
       const offset = (spread * Math.sin(phase)) / (Math.hypot(dx, dy) || 1)
       const size = base + Math.min(base * 0.14, base - 8.5) * Math.sin(i * 4.1)
-      const inside = (n) => Math.max(size, Math.min(SIZE - size, n))
+      const inside = (n) => Math.max(min + size, Math.min(max - size, n))
       grid.add({
         x: inside(point.x - dy * offset),
         y: inside(point.y + dx * offset),
@@ -836,7 +874,7 @@ export class World {
       blockers = new Map()
     for (const s of this.snakes) {
       if (s.dead) continue
-      if (Math.min(s.x, s.y, SIZE - s.x, SIZE - s.y) <= s.radius) {
+      if (edgeDistance(arenaFor(s.layer), s.x, s.y) <= s.radius) {
         crashes.set(s, 'You hit the border')
         continue
       }
@@ -911,9 +949,9 @@ export class World {
       })
       // Keep a few rivals above in case a drain sends the player back up.
       let above = 0
+      const cutoff = Math.max(3150, this.spawnRadius * 2) ** 2
       for (let i = this.snakes.length - 1; i >= 0; i--) {
         const s = this.snakes[i]
-        const cutoff = Math.max(3150, this.viewRadius * 2) ** 2
         if (
           s !== this.player &&
           (surplus.has(s) ||

@@ -4,7 +4,8 @@ const CELL = 200
 const CELLS_PER_TILE = 4
 export const TILE = CELL * CELLS_PER_TILE
 const tileKey = (f) => key(Math.floor(f.x / TILE), Math.floor(f.y / TILE))
-const key = (x, y) => x + y * 1000
+// Expanded layers span more than 1,000 cells and extend into negative coordinates.
+const key = (x, y) => `${x},${y}`
 const index = (n) => Math.floor(n / CELL)
 
 export class FoodGrid {

@@ -6,6 +6,7 @@ import {
   World,
   STEP,
   SIZE,
+  arenaFor,
   cameraScale,
   POWERS,
   layerStart,
@@ -60,6 +61,48 @@ test('all borders are lethal, including when ghosted', () => {
     w.step()
     assert.ok(w.player.dead)
   }
+})
+
+test('a boosted giant can cross the original walls in all directions before hitting its own border', () => {
+  assert.equal(arenaFor(1).size, SIZE)
+  assert.equal(arenaFor(2).size, SIZE)
+  for (let layer = 3; layer <= 9; layer++) {
+    assert.ok(arenaFor(layer).size > arenaFor(layer - 1).size)
+  }
+  for (const layer of [6, 7]) {
+    const { size, min, max } = arenaFor(layer)
+    assert.ok(size >= SIZE * (layer === 6 ? 4 : 7))
+    for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const w = empty()
+      const p = new Snake(SIZE / 2, SIZE / 2, angle, 0, layerStart(layer + 1) - 1, 120)
+      w.player = w.snakes[0] = p
+      p.boost = true
+      p.effects.ghost = 30
+      while (!p.dead && w.time < 15) w.step()
+      assert.ok(w.time > 7 && p.dead)
+      assert.equal(w.reason, 'You hit the border')
+      assert.ok(Math.min(p.x - min, p.y - min, max - p.x, max - p.y) <= p.radius)
+      assert.ok([...w.food.drops].every(f => f.x >= min && f.x <= max && f.y >= min && f.y <= max))
+    }
+  }
+})
+
+test('a dive keeps the live position, and a drain from the outer region leaves room to turn', () => {
+  const w = empty()
+  const x = arenaFor(6).max - 2000
+  const p = new Snake(x, x, 0, 0, layerStart(7) - 1, 360)
+  w.player = w.snakes[0] = p
+  p.changeScore(1)
+  assert.deepEqual([p.layer, p.x, p.y], [7, x, x])
+  p.translate(18000, 18000)
+  const tail = p.path[0]
+  p.changeScore(-1)
+  assert.equal(p.layer, 6)
+  assert.equal(p.x - tail.x, 360)
+  assert.ok(p.minX <= tail.x && p.maxX >= p.x)
+  p.boost = true
+  for (let i = 0; i < LAYER_GRACE / STEP; i++) w.step()
+  assert.ok(!p.dead && p.x < arenaFor(6).max - p.radius)
 })
 
 test('ghost allows passing through a rival, own body is always safe', () => {
@@ -523,7 +566,7 @@ test('Second Chance requires 100 points and a death, and can only be spent once'
   assert.equal(w.player.effects.ghost, 3)
   assert.equal(w.hasContinue, false)
   w.player.score = 2000
-  w.player.y = 1
+  w.player.y = arenaFor(w.player.layer).min + 1
   w.step()
   assert.equal(w.player.dead, true)
   assert.equal(w.revive(), false)
@@ -531,12 +574,13 @@ test('Second Chance requires 100 points and a death, and can only be spent once'
 
 test('a giant continues inside the field, including its tail, with temporary protection', () => {
   const w = empty()
-  const s = new Snake(1, 1, Math.PI, 4, 5000)
+  const { min, max } = arenaFor(4)
+  const s = new Snake(min + 1, min + 1, Math.PI, 4, 5000)
   w.snakes[0] = w.player = s
   w.step()
   assert.ok(w.revive())
   const p = w.player
-  assert.ok(p.path.every((pt) => Math.min(pt.x, pt.y, SIZE - pt.x, SIZE - pt.y) > p.radius))
+  assert.ok(p.path.every((pt) => Math.min(pt.x - min, pt.y - min, max - pt.x, max - pt.y) > p.radius))
   for (let i = 0; i < 360; i++) w.step()
   assert.equal(p.dead, false)
   assert.equal(p.effects.ghost, 0)
@@ -857,6 +901,22 @@ test('deep layers populate food once and keep it across tile and proximity queri
   assert.ok(!grid.near(pellet, 1).includes(pellet))
 })
 
+test('food populates beyond both old walls without aliasing distant grid cells', () => {
+  const w = new World()
+  const grid = w.foodAt(6)
+  assert.ok(grid.tile(-30, 0).some(f => f.x < 0))
+  assert.ok(grid.tile(50, -1).some(f => f.x > SIZE))
+  const { min, max } = arenaFor(6)
+  assert.deepEqual(grid.tile(Math.floor(min / TILE) - 1, 0), [])
+  assert.deepEqual(grid.tile(Math.ceil(max / TILE), 0), [])
+
+  // Layer 8 is wide enough for two cells 1,000 columns apart on adjacent rows.
+  const a = { x: -100000, y: 0 }, b = { x: 100000, y: -200 }
+  const wide = new FoodGrid([a, b])
+  assert.deepEqual(wide.tile(-125, 0), [a])
+  assert.deepEqual(wide.tile(125, -1), [b])
+})
+
 test('deeper fields thin out while preserving points, including after a pickup', () => {
   const w = new World()
   for (const [layer, value] of [[2, 2], [3, 4], [4, 8], [5, 16], [6, 32], [7, 64], [8, 64]]) {
@@ -937,7 +997,7 @@ test('spawning and recycling follow the simulated zoom, not a renderer', () => {
   assert.ok(w.snakes.includes(distant))
 })
 
-test('rivals keep respawning around a centered player zoomed out over most of the arena', () => {
+test('giant rivals spawn beyond the view in the expanded part of Layer 7', () => {
   let seed = 7
   const random = Math.random
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -946,9 +1006,15 @@ test('rivals keep respawning around a centered player zoomed out over most of th
       p = w.player
     p.score = 200000
     assert.equal(p.layer, 7)
-    assert.ok(w.viewRadius > SIZE / 2)
+    p.translate(40000, -40000)
+    assert.ok(w.viewRadius < arenaFor(p.layer).size / 2)
     for (let i = 0; i < 12; i++) w.spawn()
     assert.ok(w.snakes.length > 8)
+    for (const rival of w.snakes.slice(1)) {
+      const { min, max } = arenaFor(rival.layer)
+      assert.ok(Math.hypot(rival.x - p.x, rival.y - p.y) >= w.viewRadius * 1.4)
+      assert.ok(rival.x < max - rival.radius && rival.y > min + rival.radius)
+    }
   } finally {
     Math.random = random
   }

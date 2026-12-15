@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { World, Snake, SIZE, STEP, LAYER_GRACE, FLOAT_SECONDS, cameraScale } from '../src/world.js'
+import { World, Snake, SIZE, STEP, LAYER_GRACE, FLOAT_SECONDS, cameraScale, arenaFor, layerStart } from '../src/world.js'
 import { FoodGrid } from '../src/food.js'
 import { liftFrame, diveFrame } from '../src/dive.js'
 
@@ -128,6 +128,26 @@ test('a second ram during a float cannot chain lifts or restart the clock', () =
   assert.ok(Math.cos(p.angle) < 0)
   assert.equal(p.layer, 2)
   assert.ok(p.floatLeft < FLOAT_SECONDS)
+})
+
+test('a repeller outside Layer 6 safely lifts a giant and drops it back onto Layer 7', () => {
+  const w = new World(0, false)
+  w.populated = true
+  const p = w.player = new Snake(0, 0, 0, 0, layerStart(7), 300)
+  w.snakes = [p]
+  const field = w.obstaclesAt(7)
+  const { min } = arenaFor(6)
+  const o = field.items.find(item => item.type === 'repeller' && item.x < min && item.y < min)
+  p.translate(o.x - o.radius - p.radius, o.y)
+  p.boost = true
+  w.food = new FoodGrid()
+  w.fields.set(6, new FoodGrid())
+  w.step()
+  assert.equal(p.layer, 6)
+  assert.ok(!p.dead && p.x > min + p.radius && p.y > min + p.radius)
+  p.floatLeft = STEP
+  w.step()
+  assert.ok(!p.dead && p.layer === 7 && p.descending)
 })
 
 test('spikes respect arrival protection, kill through Ghost, and allow Second Chance', () => {
