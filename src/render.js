@@ -287,6 +287,7 @@ export class Renderer {
 
   clearEffects() {
     this.particles = []
+    this.sparks = 0
     this.drains = []
     this.deaths = []
     this.recap = null
@@ -471,7 +472,7 @@ export class Renderer {
     }
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
-    world.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
+    this.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
     const view = {
       left: left / z,
       top: top / z,
@@ -598,7 +599,11 @@ export class Renderer {
       c.restore()
     }
     if (p.boost && !p.dead) {
-      this.burst(p.x - p.radius * Math.cos(p.angle), p.y - p.radius * Math.sin(p.angle), p.color, 2)
+      // Emit 120 sparks a second at any refresh rate, carrying the fraction.
+      this.sparks += 120 * dt
+      const n = Math.floor(this.sparks)
+      this.sparks -= n
+      this.burst(p.x - p.radius * Math.cos(p.angle), p.y - p.radius * Math.sin(p.angle), p.color, n)
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const b = this.particles[i]
@@ -694,7 +699,7 @@ export class Renderer {
     c.fill()
     c.stroke()
     c.clip()
-    const range = Math.max(3800, world.viewRadius * 2)
+    const range = Math.max(3800, this.viewRadius * 2)
     const p = world.player
     const local = (value, center) => ((value - center) / range + 0.5) * size
     c.strokeStyle = '#ff446e'

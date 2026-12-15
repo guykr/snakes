@@ -179,6 +179,11 @@ test('earn a heart, continue once in the same arena, then start fresh', async ({
   await expect(page.locator('#bonusLabel')).toHaveText('Second Chance ready')
   await page.evaluate(() => (window.round.player.x = 1))
   await expect(page.locator('#title')).toHaveText('Second Chance')
+  // Escape must not throw the Second Chance away, even when repeated.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#finish')).toHaveJSProperty('open', true)
+  await expect(page.locator('#title')).toHaveText('Second Chance')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.locator('#score')).toHaveText('100')
   await expect(page.locator('#bonus')).toBeHidden()
@@ -592,4 +597,151 @@ test.describe('phone recap', () => {
       }
     })
   }
+})
+
+test('the header shows the peak after a drain, and records survive Main menu and reload', async ({
+  page,
+}) => {
+  const run = async (peak, score) => {
+    // A pellet at spawn can score on the first tick: wait for the new World itself.
+    await page.evaluate(() => (window.round = null))
+    await page.locator('#start').click()
+    await page.waitForFunction(() => window.round)
+    return page.evaluate(
+      ([peak, score]) => {
+        const w = window.round
+        const p = w.player
+        w.snakes = [p]
+        w.food = new w.food.constructor([])
+        p.score = peak
+        p.score = score
+        return p.peak
+      },
+      [peak, score],
+    )
+  }
+  let peak = await run(90, 40)
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#title')).toHaveText('New best!')
+  await page.locator('#home').click()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+  // Leaving a paused run through the menu keeps its record.
+  peak = await run(95, 95)
+  await page.locator('#pause').click()
+  await page.locator('#home').click()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+  // So does closing the page mid-run.
+  peak = await run(98, 98)
+  await page.reload()
+  await expect(page.locator('#best')).toHaveText(String(peak))
+})
+
+test('resizing a paused run redraws the arena', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.setViewportSize({ width: 900, height: 640 })
+  const lit = () =>
+    page.locator('#field').evaluate((canvas) => {
+      const { width, height } = canvas
+      const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data
+      let sum = 0
+      for (let i = 0; i < pixels.length; i += 4 * 97) sum += pixels[i] + pixels[i + 1] + pixels[i + 2]
+      return { width: width / devicePixelRatio, lit: sum > 0 }
+    })
+  await expect.poll(lit).toEqual({ width: 900, lit: true })
+})
+
+test('buttons release focus during play so Enter cannot press them', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.locator('#again').click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#finish')).toHaveJSProperty('open', false)
+  const label = await page.locator('#sound').getAttribute('aria-label')
+  await page.locator('#sound').click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#sound')).not.toHaveAttribute('aria-label', label)
+})
+
+test('boost sparks keep the same rate at 60 Hz and 144 Hz', async ({ page }) => {
+  const counts = await page.evaluate(async () => {
+    const { Renderer } = await import('/src/render.js')
+    const { World } = await import('/src/world.js')
+    const r = new Renderer(document.createElement('canvas'))
+    const w = new World(0, false)
+    w.player.boost = true
+    let total = 0
+    const burst = r.burst
+    r.burst = function (x, y, color, n) {
+      total += n
+      burst.call(this, x, y, color, n)
+    }
+    const second = (hz) => {
+      total = 0
+      for (let i = 0; i < hz; i++) r.game(w, 1 / hz)
+      return total
+    }
+    return [second(60), second(144)]
+  })
+  expect(Math.abs(counts[0] - counts[1])).toBeLessThanOrEqual(1)
+  expect(counts[0]).toBeGreaterThanOrEqual(119)
+})
+
+test('a record saved in another tab is kept, and a lower run here is not a new best', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  // Both tabs are open before either has a record. Hook the second like beforeEach.
+  await other.evaluate(async () => {
+    const { World } = await import('/src/world.js')
+    const step = World.prototype.step
+    World.prototype.step = function () {
+      window.round = this
+      step.call(this)
+    }
+  })
+  const pauseAt = async (tab, score) => {
+    await tab.locator('#start').click()
+    await tab.waitForFunction(() => window.round)
+    await tab.evaluate((score) => {
+      const w = window.round
+      w.snakes = [w.player]
+      w.food = new w.food.constructor([])
+      w.player.score = score
+    }, score)
+    await tab.locator('#pause').click()
+  }
+  await pauseAt(page, 50)
+  await pauseAt(other, 95)
+  await other.locator('#home').click()
+  await expect(other.locator('#best')).toHaveText('95')
+  await page.locator('#again').click()
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#reason')).toHaveText('You hit the border')
+  await expect(page.locator('#title')).toHaveText('Game over')
+  await expect(page.locator('#summary')).toContainText('Best95')
+  await page.locator('#home').click()
+  await expect(page.locator('#best')).toHaveText('95')
+  expect(await page.evaluate(() => localStorage.getItem('rush-best'))).toBe('95')
+})
+
+test('a blur right after Resume keeps the game paused', async ({ page }) => {
+  await page.locator('#start').click()
+  await page.waitForFunction(() => window.round)
+  await page.locator('#pause').click()
+  await page.locator('#again').evaluate((button) => {
+    button.click()
+    window.dispatchEvent(new Event('blur'))
+  })
+  const tick = await page.evaluate(() => window.round.tick)
+  await page.waitForTimeout(300)
+  await expect(page.locator('#finish')).toHaveJSProperty('open', true)
+  await expect(page.locator('#title')).toHaveText('Paused')
+  expect(await page.evaluate(() => window.round.tick)).toBe(tick)
 })
