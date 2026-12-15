@@ -1,0 +1,49 @@
+name: Publish to GitHub Pages
+
+# Every push to main tests, builds and publishes the standalone game to the
+# gh-pages branch, which GitHub Pages serves. Pull requests run the same
+# checks and build without publishing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Let every publish from main finish in order. Superseded PR runs can stop.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Publish dist/index.html to gh-pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          # The standalone page embeds its script, styles and font, so it is
+          # the only file the site needs.
+          git fetch --depth=1 origin gh-pages
+          git worktree add --detach site FETCH_HEAD
+          cp dist/index.html site/index.html
+          touch site/.nojekyll
+          cd site
+          git add index.html .nojekyll
+          if git diff --cached --quiet; then
+            echo "The published page is already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898099+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Publish standalone Snake Rush from main ${GITHUB_SHA::7} to GitHub Pages"
+          git push origin HEAD:gh-pages
