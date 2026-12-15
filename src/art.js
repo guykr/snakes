@@ -262,9 +262,10 @@ function powerAlpha(left) {
 // without walking the full length of a giant.
 function neckPoint(s, distance, dive) {
   const path = s.path
+  const spacing = s.spacing ?? SPACE
   const last = path.at(-1)
   const lead = Math.hypot(s.x - last.x, s.y - last.y)
-  const index = path.length - 1 - (distance - lead) / SPACE
+  const index = path.length - 1 - (distance - lead) / spacing
   if (index < 0 || index >= path.length - 1) return null
   const j = Math.floor(index)
   const a = path[j]
@@ -273,8 +274,8 @@ function neckPoint(s, distance, dive) {
   return {
     x: s.x + (a.x + (b.x - a.x) * (index - j) - s.x) * scale,
     y: s.y + (a.y + (b.y - a.y) * (index - j) - s.y) * scale,
-    nx: (a.y - b.y) / SPACE,
-    ny: (b.x - a.x) / SPACE,
+    nx: (a.y - b.y) / spacing,
+    ny: (b.x - a.x) / spacing,
     radius: s.radius * scale,
   }
 }
@@ -488,12 +489,12 @@ function simplify(points, zoom) {
 }
 
 function visibleTrails(s, view, stride) {
-  const { x, y, path, radius: r } = s
+  const { x, y, path, radius: r, spacing = SPACE } = s
   // Cull off-screen stretches as separate ribbons. Keep one sample beyond
   // each cut and preserve distance from the head for the markings.
   const runs = []
   let points = null
-  const pad = r * 3 + stride * SPACE
+  const pad = r * 3 + stride * spacing
   const last = path.at(-1)
   const lead = Math.hypot(x - last.x, y - last.y)
   let length = 0,
@@ -521,7 +522,7 @@ function visibleTrails(s, view, stride) {
       runs.push(points)
     }
     if (view) {
-      length = (path.length - 1 - j) * SPACE + lead
+      length = (path.length - 1 - j) * spacing + lead
     } else {
       length += Math.hypot(p.x - previous.x, p.y - previous.y)
       previous = p
@@ -537,8 +538,8 @@ function visibleTrails(s, view, stride) {
 export function dissolve(c, s, view, zoom, progress) {
   const r = s.radius
   const [, light, bright, base, dark] = palette[s.color]
-  const stride = Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / SPACE))
-  const length = Math.max(SPACE, (s.path.length - 1) * SPACE)
+  const stride = Math.max(1, Math.floor(Math.min(r * 0.45, 12 / zoom) / (s.spacing ?? SPACE)))
+  const length = Math.max(SPACE, (s.path.length - 1) * (s.spacing ?? SPACE))
   c.save()
   for (const points of visibleTrails(s, view, stride)) {
     let first = 0
@@ -634,7 +635,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
   const { x, y, color: i, radius: r } = s
   const [, light, bright, base, dark] = palette[i]
   const step = view?.distant ? Math.min(r * 0.56, 16 / zoom) : Math.min(r * 0.45, 12 / zoom)
-  const stride = view ? Math.max(1, Math.floor(step / SPACE)) : 1
+  const stride = view ? Math.max(1, Math.floor(step / (s.spacing ?? SPACE))) : 1
   const runs = visibleTrails(s, view, stride)
   const small = view && r * zoom < (view.compact ? 32 : 8)
   if (!runs.length) return
@@ -664,7 +665,7 @@ export function snakeArt(c, s, t, outline = 0, zoom = 1, rim = edibleColor, view
       // Fade the light down the neck instead of stacking translucent
       // discs along the entire body of a coiled giant.
       const alpha = c.globalAlpha
-      const glowStep = Math.max(1, Math.round(r / (SPACE * stride)))
+      const glowStep = Math.max(1, Math.round(r / ((s.spacing ?? SPACE) * stride)))
       for (let j = 0; j < points.length; j += glowStep) {
         const p = points[j]
         const fade = Math.min(1, 2 - p.length / (12 * r))

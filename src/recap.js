@@ -1,7 +1,7 @@
 import { SIZE } from './world.js'
 
 // Explain a player death for the recap: what ended the run, where it touched
-// the player, and what to circle. World.step records the cause as it
+// the player, and where to place the static label. World.step records the cause as it
 // resolves the death, so later meals, drains or zoom changes in the same
 // step can't move the blame.
 export function deathRecap(world, events) {

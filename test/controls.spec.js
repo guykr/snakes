@@ -474,7 +474,7 @@ test('expiring Ghost flickers independently and steadies after extension', async
   expect(samples.extended).toEqual(samples.steady)
 })
 
-test('a death recap names the hunter in slow motion, or holds still with reduced motion', async ({ page }) => {
+test('death replay keeps the impact clear and names the hunter only in reduced motion', async ({ page }) => {
   const recap = async (reducedMotion) => {
     await page.emulateMedia({ reducedMotion })
     await page.goto('/')
@@ -486,24 +486,32 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
         window.round = this
         step.call(this)
       }
+      window.recapLabels = []
+      const drawRecap = Renderer.prototype.drawRecap
+      Renderer.prototype.drawRecap = function (recap, ...rest) {
+        window.recapLabels.push(recap.name)
+        return drawRecap.call(this, recap, ...rest)
+      }
       // Record each recap frame's presentation time and where the head lands.
       window.frames = []
       const game = Renderer.prototype.game
-      Renderer.prototype.game = function (world, dt) {
-        game.call(this, world, dt)
-        if (this.recap) window.frames.push({ dt, now: performance.now(), head: { ...this.head } })
+      Renderer.prototype.game = function (world, dt, shot) {
+        game.call(this, world, dt, shot)
+        if (this.recap && !shot?.holding && !shot?.rewinding) {
+          window.frames.push({ dt, now: performance.now(), head: { ...this.head }, shotTime: shot?.time })
+        }
         window.recap = this.recap
       }
       // Track how far the food reveal runs ahead of the frozen world clock.
       window.reveals = []
       const drawFood = Renderer.prototype.drawFood
-      Renderer.prototype.drawFood = function (food, x, y, z, t) {
-        if (this.recap) window.reveals.push(t - window.round.time)
-        return drawFood.call(this, food, x, y, z, t)
+      Renderer.prototype.drawFood = function (food, x, y, z, t, populate) {
+        if (this.recap && t >= window.round.time) window.reveals.push(t - window.round.time)
+        return drawFood.call(this, food, x, y, z, t, populate)
       }
     })
     await page.keyboard.press('Enter')
-    await page.waitForFunction(() => window.round)
+    await page.waitForFunction(() => window.round?.time >= 1.25)
     await page.evaluate(() => {
       const w = window.round,
         p = w.player
@@ -517,10 +525,14 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
     await expect(page.locator('#reason')).toHaveText('Nova ate you')
     return page.evaluate(() => {
       const f = window.frames
-      const real = (f.at(-1).now - f[0].now) / 1000
-      const shown = f.slice(1).reduce((sum, frame) => sum + frame.dt, 0)
+      const end = f.find(frame => frame.shotTime >= window.round.time) ?? f.at(-1)
+      const real = (end.now - f[0].now) / 1000
+      const shown = window.recap.still
+        ? f.slice(1).reduce((sum, frame) => sum + frame.dt, 0)
+        : end.shotTime - f[0].shotTime
       const moved = (frame) => Math.hypot(frame.head.x - f[0].head.x, frame.head.y - f[0].head.y)
       return {
+        labels: [...new Set(window.recapLabels)],
         name: window.recap.name,
         killer: window.recap.killer.name,
         still: window.recap.still,
@@ -534,6 +546,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
   }
   const motion = await recap('no-preference')
   expect(motion).toMatchObject({ name: 'Nova', killer: 'Nova', still: false })
+  expect(motion.labels).toEqual([])
   expect(motion.real).toBeGreaterThan(1.4)
   expect(motion.pace).toBeGreaterThan(0.4)
   expect(motion.pace).toBeLessThan(0.7)
@@ -544,6 +557,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
 
   const reduced = await recap('reduce')
   expect(reduced).toMatchObject({ name: 'Nova', killer: 'Nova', still: true })
+  expect(reduced.labels).toEqual(['Nova'])
   expect(reduced.pace).toBeGreaterThan(0.85)
   expect(reduced.glide).toBe(0)
 })
@@ -571,7 +585,7 @@ test.describe('phone recap', () => {
       if (powers.length) await expect(page.locator('#effects')).toContainText('Ghost')
       await page.evaluate(async (x) => {
         const { Renderer } = await import('/src/render.js')
-        // On each recap frame, record the screen boxes of the contact mark
+        // On each recap frame, record the screen boxes of the contact area
         // and the label, and every HUD element showing at that moment.
         const ids = ['record', 'current', 'leader', 'help', 'sound', 'pause', 'depth', 'effects', 'bonus']
         const hud = () =>
@@ -607,9 +621,9 @@ test.describe('phone recap', () => {
       expect(frames.length).toBeGreaterThan(0)
       const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
       for (const { mark, label, hud } of frames) {
-        const ring = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
+        const contact = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
         for (const box of hud) {
-          expect(overlaps(ring, box), `mark under #${box.id}`).toBe(false)
+          expect(overlaps(contact, box), `contact under #${box.id}`).toBe(false)
           expect(overlaps(label, box), `label under #${box.id}`).toBe(false)
         }
       }
@@ -762,4 +776,77 @@ test('a blur right after Resume keeps the game paused', async ({ page }) => {
   await expect(page.locator('#finish')).toHaveJSProperty('open', true)
   await expect(page.locator('#title')).toHaveText('Paused')
   expect(await page.evaluate(() => window.round.tick)).toBe(tick)
+})
+
+test('death rewinds, slows down, holds the arena still and ends on the results', async ({ page }) => {
+  await page.clock.install({ time: new Date(0) })
+  await page.clock.pauseAt(new Date(10000))
+  await page.keyboard.press('Enter')
+  await page.clock.runFor(80)
+  await page.evaluate(() => {
+    const w = window.round
+    w.player = new w.player.constructor(300, 500, Math.PI, 0, 35)
+    w.snakes = [w.player]
+    w.food = new w.food.constructor()
+  })
+  await page.clock.runFor(1800)
+  await expect(page.locator('#skip')).toBeVisible()
+  await expect(page.locator('#replay')).toBeHidden()
+  await expect(page.locator('#rewind')).toBeHidden()
+  await expect(page.locator('#finish')).toBeHidden()
+  await expect(page.locator('#depth')).toBeHidden()
+  await expect(page.locator('#pause')).toBeHidden()
+  const frozen = () => page.evaluate(() => {
+    const w = window.round
+    return [w.tick, w.player.x, w.viewRadius, w.food.drops.size, localStorage.getItem('rush-best')]
+  })
+  const atDeath = await frozen()
+  expect(atDeath.at(-1)).toBe('35')
+  await page.clock.runFor(300)
+  await expect(page.locator('#rewind')).toBeHidden()
+  await page.clock.runFor(180)
+  await expect(page.locator('#replay')).toBeVisible()
+  await expect(page.locator('#speed')).toHaveText('«')
+  await expect(page.locator('#rewind svg')).toBeVisible()
+  await page.keyboard.press('KeyP')
+  await page.clock.runFor(540)
+  await expect(page.locator('#rewind')).toBeHidden()
+  await expect(page.locator('#speed')).toHaveText(/0\.[67]×/)
+  await page.clock.runFor(1960)
+  await expect(page.locator('#speed')).toHaveText('0.2×')
+  await page.clock.runFor(350)
+  await expect(page.locator('#speed')).toHaveText('HIT')
+  expect(await frozen()).toEqual(atDeath)
+  await page.clock.runFor(900)
+  await expect(page.locator('#replay')).toBeHidden()
+  await expect(page.locator('#finish')).toBeVisible()
+  await expect(page.locator('#reason')).toHaveText('You hit the border')
+  await expect(page.locator('#title')).toHaveText('New best!')
+})
+
+test('a spike replay can be skipped and continued with Ghost', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 658 })
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.round)
+  await page.evaluate(() => {
+    const w = window.round
+    const o = w.obstaclesAt(2).items.find(o => o.type === 'spikes')
+    w.player = new w.player.constructor(o.x - 280, o.y, 0, 0, 210)
+    w.snakes = [w.player]
+    w.food = new w.food.constructor()
+  })
+  await expect(page.locator('#skip')).toBeVisible()
+  expect((await page.locator('#track').boundingBox()).width).toBeGreaterThan(130)
+  await page.getByRole('button', { name: 'Skip replay' }).click()
+  await expect(page.locator('#rewind')).toBeHidden()
+  await expect(page.locator('#reason')).toHaveText('You hit the spikes')
+  await page.locator('#continue').click()
+  await expect(page.locator('#effects')).toContainText('Ghost')
+  await expect(page.locator('#score')).toHaveText('210')
+  await page.evaluate(() => (window.round.player.x = 1))
+  await expect(page.locator('#replay')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#title')).toHaveText('Game over')
+  await expect(page.locator('#finish')).toBeVisible()
+  await expect(page.locator('#continue')).toBeHidden()
 })

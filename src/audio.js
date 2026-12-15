@@ -184,6 +184,11 @@ export function play(sound) {
       puff(t, 200, 2200, 0.55, 0.18, 0.16)
       chime(t, [330, 392, 494, 659, 784, 988, 1318], 0.052, 0.48)
       break
+    case 'rewind':
+      puff(t, 280, 3200, 0.37, 0.22, 0.17)
+      tone(t, 110, 690, 0.36, 0.09, 'triangle', 0.13)
+      tone(t + 0.29, 160, 52, 0.92, 0.11)
+      break
     case 'death':
       puff(t, 1900, 120, 0.57, 0.42)
       tone(t, 220, 48, 0.78, 0.22, 'triangle')
