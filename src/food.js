@@ -28,8 +28,8 @@ export class FoodGrid {
   }
 
   // A tile spans 4×4 cells. Only rebuild visible lists when food changes.
-  tile(x, y) {
-    if (this.populateTile) this.populate(x, y)
+  tile(x, y, populate = true) {
+    if (populate && this.populateTile) this.populate(x, y)
     const k = key(x, y)
     if (!this.tiles.has(k)) {
       const items = []

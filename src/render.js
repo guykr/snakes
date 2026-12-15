@@ -1,3 +1,4 @@
+import { replayCamera, replayEffects } from './cinematic.js'
 import { diveFrame, liftFrame, drawWake, drawImpact } from './dive.js'
 import { TILE } from './food.js'
 import { paintSky, shadeSky } from './sky.js'
@@ -373,7 +374,7 @@ export class Renderer {
     }
   }
 
-  drawFood(food, x, y, z, t) {
+  drawFood(food, x, y, z, t, populate = true) {
     const { w, h, c, dpr } = this
     const margin = Math.max(64, food.maxDropSize * 4.2)
     const rx = w / (2 * z) + margin,
@@ -384,7 +385,7 @@ export class Renderer {
     // grid's item lists and draw directly without uploading extra canvases.
     for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
       for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
-        for (const f of food.tile(i, j)) {
+        for (const f of food.tile(i, j, populate)) {
           if (Math.abs(f.x - x) > rx || Math.abs(f.y - y) > ry) continue
           if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
           else pellet(c, f, t, z * dpr)
@@ -425,30 +426,26 @@ export class Renderer {
     c.restore()
   }
 
-  game(world, dt) {
-    const { w, h, c } = this
-    const p = world.player,
-      t = world.time
+  game(world, dt, shot = null) {
+    const { w, h, c, recap } = this
+    const p = shot?.player ?? world.player
+    const t = shot?.time ?? world.time
     this.zoom = cameraScale(p, w, h)
-    const dive = diveFrame(p, this.diveFrom) ?? liftFrame(p, this.diveFrom)
-    // A death recap glides toward the contact and leans in, or cuts there
-    // without zooming when motion is reduced.
-    const recap = this.recap
-    let focus = p,
-      lean = 1
-    if (recap) {
-      recap.age += dt
-      const u = recap.still ? 1 : 1 - (1 - Math.min(1, recap.age / 0.45)) ** 3
-      focus = { x: p.x + (recap.x - p.x) * u, y: p.y + (recap.y - p.y) * u }
-      if (!recap.still) lean = 1 + 0.22 * u
+    const dive = shot ? null : diveFrame(p, this.diveFrom) ?? liftFrame(p, this.diveFrom)
+    const camera = shot && replayCamera(shot, this.zoom, w, h)
+    if (recap) recap.age = shot ? Math.max(0, shot.impact) : recap.age + dt
+    const focus = recap ?? p
+    const z = camera?.z ?? this.zoom * (dive?.zoom ?? 1)
+    const center = (value, size) => {
+      const margin = Math.min(SIZE / 2, (size * 0.3) / z)
+      return clamp(value, margin, SIZE - margin)
     }
-    const z = this.zoom * (dive?.zoom ?? 1) * lean
-    const x = clamp(focus.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))
-    const y = clamp(focus.y, Math.min(SIZE / 2, (h * 0.3) / z), Math.max(SIZE / 2, SIZE - (h * 0.3) / z))
+    const x = camera?.x ?? center(focus.x, w)
+    const y = camera?.y ?? center(focus.y, h)
     const left = x * z - w / 2,
       top = y * z - h / 2
     this.head = { x: p.x * z - left, y: p.y * z - top }
-    this.background(left, top, z, p.layer, dive)
+    this.background(left, top, z, world.player.layer, dive)
     c.save()
     c.translate(-left, -top)
     c.scale(z, z)
@@ -480,6 +477,25 @@ export class Renderer {
       bottom: (top + h) / z,
       compact: this.compact,
       distant: this.compact && z < 0.17,
+    }
+    if (shot) {
+      // Do not spawn food in unexplored tiles or resize live hazards while replaying.
+      this.drawFood(world.food, x, y, z, t + Math.min(recap.age, DEATH_DURATION), false)
+      for (const s of shot.snakes) {
+        if (s.dead) dissolve(c, s, view, z, Math.min(1, shot.impact / DEATH_DURATION))
+        else {
+          snakeArt(c, s, t, 0, z, edibleColor, view)
+          if (s === p) powerEffects(c, s, t)
+        }
+      }
+      for (const o of world.obstacleFields.get(world.player.layer)?.items ?? []) {
+        const radius = shot.obstacleRadius ?? o.radius
+        if (visible(o, radius * 2 * z)) obstacleArt(c, { ...o, radius }, t, z * this.dpr)
+      }
+      if (shot.impact >= 0) this.drawRecap(recap, t, z, view)
+      c.restore()
+      replayEffects(c, shot, w, h)
+      return
     }
     const inView = (s) => {
       const pad = s.radius * 3
@@ -662,7 +678,9 @@ export class Renderer {
     if (!name) return
     // Name the cause above the circled head when it made the contact, so a
     // distant head can't take the label off screen.
-    const near = ring && Math.hypot(ring.x - recap.x, ring.y - recap.y) < ring.radius * 3
+    const near = ring && Math.hypot(ring.x - recap.x, ring.y - recap.y) < ring.radius * 3 &&
+      (Math.abs(ring.y - recap.y) + ring.radius * 1.55) * z < this.h / 2 - 105 &&
+      Math.abs(ring.x - recap.x) * z < this.w / 2 - 60
     const anchor = near ? ring : recap
     const lift = (near ? ring.radius * 1.55 : 22 / z) + 30 / z
     // Drop below the mark when the label would sit under the top HUD.

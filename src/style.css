@@ -707,3 +707,67 @@ dialog .primary {
     top: 106px;
   }
 }
+
+#replay,
+#transport {
+  display: flex;
+  align-items: center;
+  font-weight: 650;
+  font-size: clamp(16px, 2.5dvh, 21px);
+}
+#replay {
+  overflow: hidden;
+  border-radius: 100px;
+  background: #0b1636ed;
+  border: 2px solid #ff899c;
+  box-shadow: 0 0 24px #ff1f5640;
+}
+#replay span {
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  background: linear-gradient(#ff526e, #da1549);
+  letter-spacing: 0.07em;
+  padding: 0.42em 0.9em;
+}
+#replay span::before {
+  content: '';
+  width: 0.57em;
+  height: 0.57em;
+  border-radius: 50%;
+  background: white;
+}
+#speed {
+  width: 3.45em;
+  text-align: center;
+  font-weight: 600;
+}
+#transport {
+  position: fixed;
+  bottom: max(var(--pad), env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, 88vw);
+  gap: 1.2em;
+}
+#track {
+  height: 5px;
+  flex: 1;
+  border-radius: 5px;
+  background: #aacbff52;
+}
+#played {
+  height: 100%;
+  border-radius: inherit;
+  background: #87fbff;
+  transform-origin: left;
+  box-shadow: 0 0 12px #00d9ff;
+}
+#skip {
+  width: auto;
+  font-size: inherit;
+  height: max(44px, var(--control));
+  padding: 0 1em;
+  gap: 0.35em;
+  font-weight: 600;
+}

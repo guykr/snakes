@@ -75,6 +75,9 @@
     </svg>
     <canvas id="field" aria-label="Snake Rush arena"></canvas>
     <header>
+      <div id="replay" hidden>
+        <span role="status">REPLAY</span><b id="speed"></b>
+      </div>
       <div class="stat" id="record">
         <svg><use href="#trophy" /></svg>Best <b id="best">0</b>
       </div>
@@ -138,6 +141,15 @@
       <b id="layer" role="status"></b><span id="nextLayer"></span>
     </div>
     <div id="effects"></div>
+    <div id="transport" hidden>
+      <div id="track"><div id="played"></div></div>
+      <button id="skip" class="secondary" aria-label="Skip replay">
+        Skip
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 5Q3 3 5 4L15 11Q16 12 15 13L5 20Q3 21 3 19ZM17 4H21V20H17Z"/>
+        </svg>
+      </button>
+    </div>
     <div id="stick" hidden><div></div></div>
     <dialog id="guide">
       <h2>How to play</h2>

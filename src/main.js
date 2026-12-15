@@ -1,6 +1,7 @@
 import '@fontsource-variable/fredoka'
 import './style.css'
 import { unlock, play, setBoost, setMuted } from './audio.js'
+import { DeathReplay } from './replay.js'
 import { Renderer } from './render.js'
 import { layerHue } from './sky.js'
 import { DEATH_DURATION, palette, powers, powerIcon, obstacleArt } from './art.js'
@@ -8,9 +9,8 @@ import { World, STEP, BONUS_SCORE, FLOAT_SECONDS, REVIVE_SECONDS, layerStart } f
 import { deathRecap } from './recap.js'
 
 const $ = (id) => document.getElementById(id)
-// Replay the dissolve at this speed, then hold briefly on the killer.
-const RECAP_PACE = 0.55
-const RECAP_SECONDS = DEATH_DURATION / RECAP_PACE + 0.2
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let replay
 const renderer = new Renderer($('field'))
 // Repainting the sky is costly, so wait for the window to settle. Paused and
 // finished runs don't draw every frame: redraw them on the resized canvas.
@@ -63,7 +63,7 @@ let state = 'menu',
   world,
   previous = 0,
   accumulator = 0,
-  deathTime = 0
+  replayTime = 0
 let lastLeader,
   biteText,
   biteColor,
@@ -154,13 +154,17 @@ function show(mode) {
   const menu = mode === 'menu'
   $('menu').hidden = !menu
   $('help').hidden = !menu
-  $('pause').hidden = menu
-  $('current').hidden = menu
-  $('leader').hidden = menu
-  $('depth').hidden = menu
-  $('effects').hidden = menu
+  const watching = mode === 'replay'
+  $('record').hidden = watching
+  $('replay').hidden = $('transport').hidden = !watching
+  const hideHud = menu || watching
+  $('pause').hidden = hideHud
+  $('current').hidden = hideHud
+  $('leader').hidden = hideHud
+  $('depth').hidden = hideHud
+  $('effects').hidden = hideHud
   $('bonus').hidden = mode !== 'playing' || world.continueUsed
-  $('field').style.cursor = menu ? 'default' : 'crosshair'
+  $('field').style.cursor = hideHud ? 'default' : 'crosshair'
   $('finish').close()
   // Closing the dialog refocuses #pause, and Enter or Space would press it.
   if (mode === 'playing') document.activeElement.blur()
@@ -174,6 +178,8 @@ function start() {
   save('color', color)
   world = new World(color)
   world.player.style = style
+  replay = new DeathReplay()
+  replay.record(world)
   saveBest()
   runBest = best
   biteUntil = 0
@@ -227,6 +233,7 @@ $('start').onclick = start
 $('pause').onclick = pause
 $('continue').onclick = () => {
   if (state !== 'over' || !world.revive()) return
+  replay.record(world)
   if (!muted) unlock()
   biteUntil = 0
   renderer.head = null
@@ -270,6 +277,14 @@ const directions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', '
 window.addEventListener('keydown', (e) => {
   if ($('guide').open || $('finish').open) {
     if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()
+    return
+  }
+  if (state === 'replay') {
+    const shortcut = e.code === 'Space' || e.code === 'Enter'
+    if (e.code === 'Escape' || (shortcut && document.activeElement === document.body)) {
+      e.preventDefault()
+      if (!e.repeat) endReplay()
+    }
     return
   }
   if (state === 'menu') {
@@ -458,18 +473,20 @@ function feedback() {
         biteUntil = world.time + 1.75
         sound('bite')
       }
-      if (snake.layer === p.layer) renderer.death(snake)
       if (snake === p) {
-        sound('death')
-        const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-        renderer.recap = { ...deathRecap(world, world.events), age: 0, still }
-        deathTime = RECAP_SECONDS
-        show('dying')
-        // Power timers and the layer indicator can sit over the top of the
-        // field, lower still on narrow phones. Clear them so they can't cover
-        // the recap marks.
-        $('effects').hidden = $('depth').hidden = true
-      }
+        saveBest()
+        replayTime = 0
+        if (reducedMotion.matches) {
+          sound('death')
+          renderer.recap = { ...deathRecap(world, world.events), age: 0, still: true }
+          show('dying')
+          $('effects').hidden = $('depth').hidden = true
+        } else {
+          renderer.recap = { ...replay.hit, age: 0, still: false }
+          sound('rewind')
+          show('replay')
+        }
+      } else if (snake.layer === p.layer && !p.dead) renderer.death(snake)
     }
   }
   world.events.length = 0
@@ -487,6 +504,23 @@ function feedback() {
   if (html !== lastEffects) $('effects').innerHTML = lastEffects = html
 }
 
+function endReplay() {
+  if (state === 'replay') finish(false)
+}
+$('skip').onclick = endReplay
+
+function drawReplay(dt) {
+  replayTime += dt
+  const shot = replay.sample(replayTime)
+  if (reducedMotion.matches) return endReplay()
+  if (shot.impact >= 0 && shot.impact < dt) sound('death')
+  const label = shot.rewinding ? '«' : shot.impact >= 0 ? 'HIT' : shot.speed.toFixed(1) + '×'
+  if ($('speed').textContent !== label) $('speed').textContent = label
+  $('played').style.transform = 'scaleX(' + shot.progress + ')'
+  renderer.game(world, dt, shot)
+  if (shot.impact >= DEATH_DURATION + 0.2) endReplay()
+}
+
 function frame(now) {
   const dt = Math.min(0.08, (now - previous) / 1000)
   previous = now
@@ -497,14 +531,16 @@ function frame(now) {
     accumulator += dt
     while (accumulator >= STEP && !world.player.dead) {
       world.step()
+      if (!reducedMotion.matches) replay.record(world)
       accumulator -= STEP
     }
     feedback()
+    if (state === 'replay') drawReplay(0)
+    else renderer.game(world, dt)
+  } else if (state === 'replay') drawReplay(dt)
+  else if (state === 'dying') {
     renderer.game(world, dt)
-  } else if (state === 'dying') {
-    // Slow only the presentation. The simulation stays frozen on death.
-    renderer.game(world, renderer.recap.still ? dt : dt * RECAP_PACE)
-    if ((deathTime -= dt) <= 0) finish(false)
+    if ((replayTime += dt) >= 1.75) finish(false)
   }
   requestAnimationFrame(frame)
 }
