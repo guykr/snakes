@@ -88,6 +88,8 @@ See [AGENTS.md](AGENTS.md) for the code map and focused test commands.
 | `npm run test:browser` | Builds once, checks controls, audio and rendering against Vite, and verifies the HTML plays offline in isolation. |
 | `npm run capture` | Builds and saves desktop and emulated phone screenshots of the menu and opening play in a new `previews/capture-*` folder. |
 
+Every push to `main` runs `npm test`, builds the game and publishes the standalone `dist/index.html` to the `gh-pages` branch, which serves https://guykr.github.io/snakes/. Pull requests run the same checks and build without publishing. To republish without a new commit, run the **Publish to GitHub Pages** workflow from the Actions tab.
+
 Playwright starts its own server on `127.0.0.1:5196`. Keep that port free.
 Check `test-results/` for failure screenshots before rerunning tests.
 The capture script fixes the browser clock and random seed for comparisons on the
