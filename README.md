@@ -1,10 +1,12 @@
 # Snake Rush
 
-A single-player browser game with free steering, 18 computer-controlled rivals, and a 22,800 × 22,800 arena. All artwork, sounds, fonts, and logic run locally.
+A single-player browser game with free steering, 18 computer-controlled rivals, and arenas that grow with depth. All artwork, sounds, fonts, and logic run locally.
 
 ## Depth layers
 
 Your current score sets your layer. Start on Layer 1 and descend at **150**, **600**, **2,400**, **9,600** points and every fourfold increase after that. The top-right indicator shows the next threshold. Losing points to a Ghost can lift you back up. The shrinking ring gives you 1.2 seconds to clear other snakes on arrival in either direction. Borders always remain lethal.
+
+Layers 1 and 2 are 22,800 units across. Each deeper layer expands in all four directions, reaching 91,200 units across on Layer 6 and 164,160 on Layer 7. Rival snakes spawn farther from you at depth. Diving keeps you in place. If a lift or Ghost Drain would put you too close to or beyond a smaller arena's wall, you move inward with room to turn.
 
 Blue silhouettes are live snakes swimming below you. You can cross them safely. Shallower snakes disappear from view. Collisions, bites, Ghost Drain, Magnet, pellets, power-ups, and food trails stay within their own layer. The crown and radar track your current layer.
 

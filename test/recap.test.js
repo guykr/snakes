@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Snake, World, SIZE } from '../src/world.js'
+import { Snake, World, SIZE, arenaFor, layerStart } from '../src/world.js'
 import { FoodGrid } from '../src/food.js'
 import { deathRecap } from '../src/recap.js'
 
@@ -96,6 +96,17 @@ test('the border recap marks the nearest wall without a killer', () => {
     { killer: recap.killer, name: recap.name, ring: recap.ring, x: recap.x },
     { killer: null, name: 'Border', ring: null, x: SIZE },
   )
+})
+
+test('a deep border replay marks the expanded wall', () => {
+  const w = new World(0, false)
+  const { min, max } = arenaFor(7)
+  w.player = w.snakes[0] = new Snake(max - 5, min + 5000, 0, 0, layerStart(7), 120)
+  w.step()
+  const recap = deathRecap(w, w.events)
+  assert.equal(recap.name, 'Border')
+  assert.equal(recap.x, max)
+  assert.equal(recap.y, w.player.y)
 })
 
 test('spikes stay marked at their size on impact after the zoom moves on', () => {

@@ -15,7 +15,7 @@ import {
   powerIcon,
   palette,
 } from './art.js'
-import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
+import { arenaFor, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
 // The top HUD rows end about this far down on desktop and phones.
@@ -373,17 +373,19 @@ export class Renderer {
     }
   }
 
-  drawFood(food, x, y, z, t, populate = true) {
+  drawFood(world, x, y, z, t, populate = true) {
     const { w, h, c, dpr } = this
+    const food = world.food
+    const { min, max } = arenaFor(world.player.layer)
     const margin = Math.max(64, food.maxDropSize * 4.2)
     const rx = w / (2 * z) + margin,
       ry = h / (2 * z) + margin
-    const right = Math.min(x + rx, SIZE),
-      bottom = Math.min(y + ry, SIZE)
+    const right = Math.min(x + rx, max),
+      bottom = Math.min(y + ry, max)
     // The sparse deep fields need only a few sprites per tile. Reuse the
     // grid's item lists and draw directly without uploading extra canvases.
-    for (let j = Math.max(0, Math.floor((y - ry) / TILE)); j * TILE <= bottom; j++) {
-      for (let i = Math.max(0, Math.floor((x - rx) / TILE)); i * TILE <= right; i++) {
+    for (let j = Math.floor(Math.max(min, y - ry) / TILE); j * TILE <= bottom; j++) {
+      for (let i = Math.floor(Math.max(min, x - rx) / TILE); i * TILE <= right; i++) {
         for (const f of food.tile(i, j, populate)) {
           if (Math.abs(f.x - x) > rx || Math.abs(f.y - y) > ry) continue
           if (f.power) powerIcon(c, f.power, f.x, f.y, 16, t)
@@ -435,9 +437,10 @@ export class Renderer {
     if (recap) recap.age = shot ? Math.max(0, shot.impact) : recap.age + dt
     const focus = recap ?? p
     const z = camera?.z ?? this.zoom * (dive?.zoom ?? 1)
-    const center = (value, size) => {
-      const margin = Math.min(SIZE / 2, (size * 0.3) / z)
-      return clamp(value, margin, SIZE - margin)
+    const { min, max, size } = arenaFor(world.player.layer)
+    const center = (value, span) => {
+      const margin = Math.min(size / 2, (span * 0.3) / z)
+      return clamp(value, min + margin, max - margin)
     }
     const x = camera?.x ?? center(focus.x, w)
     const y = camera?.y ?? center(focus.y, h)
@@ -449,21 +452,24 @@ export class Renderer {
     c.translate(-left, -top)
     c.scale(z, z)
     c.beginPath()
-    c.rect(0, 0, SIZE, SIZE)
-    c.rect(-100000, -100000, 200000, 200000)
+    c.rect(min, min, size, size)
+    c.rect(left / z, top / z, w / z, h / z)
     c.fillStyle = '#260e29d9'
     c.fill('evenodd')
-    if (left < 90 || top < 90 || left + w > SIZE * z - 90 || top + h > SIZE * z - 90) {
+    if (left < min * z + 90 || top < min * z + 90 || left + w > max * z - 90 || top + h > max * z - 90) {
+      // Keep the lethal edge and its warning stripe legible at deep zoom.
+      const unit = Math.max(1, 0.6 / z)
+      const inset = 12 * unit
       c.strokeStyle = '#ff3861'
-      c.lineWidth = 7
+      c.lineWidth = 7 * unit
       c.shadowBlur = 18
       c.shadowColor = '#ff345e'
-      c.strokeRect(0, 0, SIZE, SIZE)
+      c.strokeRect(min, min, size, size)
       c.shadowBlur = 0
-      c.setLineDash([14, 12])
+      c.setLineDash([14 * unit, 12 * unit])
       c.strokeStyle = '#ff97a4'
-      c.lineWidth = 2
-      c.strokeRect(12, 12, SIZE - 24, SIZE - 24)
+      c.lineWidth = 2 * unit
+      c.strokeRect(min + inset, min + inset, size - 2 * inset, size - 2 * inset)
       c.setLineDash([])
     }
     const visible = (o, pad) =>
@@ -479,7 +485,7 @@ export class Renderer {
     }
     if (shot) {
       // Do not spawn food in unexplored tiles or resize live hazards while replaying.
-      this.drawFood(world.food, x, y, z, t + Math.min(recap.age, DEATH_DURATION), false)
+      this.drawFood(world, x, y, z, t + Math.min(recap.age, DEATH_DURATION), false)
       for (const s of shot.snakes) {
         if (s.dead) dissolve(c, s, view, z, Math.min(1, shot.impact / DEATH_DURATION))
         else {
@@ -525,7 +531,7 @@ export class Renderer {
     // The simulation freezes on player death. Keep the food reveal and
     // the dissolving skin in sync, then hold the revealed trail until the
     // results screen appears.
-    this.drawFood(world.food, x, y, z, t + (recap ? Math.min(recap.age, DEATH_DURATION) : 0))
+    this.drawFood(world, x, y, z, t + (recap ? Math.min(recap.age, DEATH_DURATION) : 0))
     for (let i = this.deaths.length - 1; i >= 0; i--) {
       const effect = this.deaths[i]
       const s = effect.snake
@@ -679,7 +685,9 @@ export class Renderer {
     const p = world.player
     const local = (value, center) => ((value - center) / range + 0.5) * size
     c.strokeStyle = '#ff446e'
-    c.strokeRect(local(0, p.x), local(0, p.y), (size * SIZE) / range, (size * SIZE) / range)
+    const arena = arenaFor(p.layer)
+    const side = (size * arena.size) / range
+    c.strokeRect(local(arena.min, p.x), local(arena.min, p.y), side, side)
     c.globalAlpha = 0.66
     // Connect samples a couple of map pixels apart in one stroke per snake.
     const stride = Math.max(1, Math.floor((2 * range) / (size * SPACE)))

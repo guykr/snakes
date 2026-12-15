@@ -1,4 +1,4 @@
-import { SIZE } from './world.js'
+import { arenaFor } from './world.js'
 
 // Explain a player death for the recap: what ended the run, where it touched
 // the player, and where to place the static label. World.step records the cause as it
@@ -14,11 +14,12 @@ export function deathRecap(world, events) {
   if (cause?.obstacle) return { killer: null, name: 'Spikes', ring: cause.obstacle, x: cause.x, y: cause.y }
   if (world.reason === 'You hit the border') {
     // Mark the closest point on the wall.
+    const { min, max } = arenaFor(p.layer)
     const edges = [
-      [p.x, { x: 0, y: p.y }],
-      [p.y, { x: p.x, y: 0 }],
-      [SIZE - p.x, { x: SIZE, y: p.y }],
-      [SIZE - p.y, { x: p.x, y: SIZE }],
+      [p.x - min, { x: min, y: p.y }],
+      [p.y - min, { x: p.x, y: min }],
+      [max - p.x, { x: max, y: p.y }],
+      [max - p.y, { x: p.x, y: max }],
     ].sort((a, b) => a[0] - b[0])
     return { killer: null, name: 'Border', ring: null, ...edges[0][1] }
   }
