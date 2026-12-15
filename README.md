@@ -29,9 +29,9 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 
 Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. A defeated snake dissolves from head to tail, leaving a glowing trail of food for 36 seconds. Thicker snakes leave larger balls worth more points, scattered across the width of their bodies.
 
-When you die, the arena freezes and the camera rewinds up to 1.2 seconds of play on the current layer. Playback slows from 0.8× to 0.2× as the camera zooms in on the collision. A red ring and label mark the snake or hazard that ended your run. With reduced motion, the same marks appear without rewind, slow motion or zoom.
+When you die, the arena holds on the collision for about half a second before the camera rewinds up to 1.2 seconds of play on the current layer. Playback slows from 0.8× to 0.2× as the camera zooms in on the collision. A red ring and label mark the snake or hazard that ended your run. With reduced motion, the same marks appear without rewind, slow motion or zoom.
 
-Tap **Skip** or press Escape to go straight from the replay to the results. The replay lasts up to 3.8 seconds. High scores save on death, and replaying the collision leaves Second Chance available.
+Tap **Skip** or press Escape to go straight from the replay to the results. The replay lasts up to 4.3 seconds including the pause. High scores save on death, and replaying the collision leaves Second Chance available.
 
 Earn **100 points at normal speed** for one Second Chance per run. Boosting pauses the meter. Points earned during boost still grow your snake and count toward your score, but never fill the meter. Release boost to resume from where you left off.
 

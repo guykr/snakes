@@ -2,6 +2,7 @@ import { SPACE } from './world.js'
 import { deathRecap } from './recap.js'
 
 const history = 1.2
+const hold = 0.48
 const rewind = 0.32
 const mix = (a, b, u) => a + (b - a) * u
 const clamp = (v) => Math.min(1, Math.max(0, v))
@@ -87,11 +88,14 @@ export class DeathReplay {
     const end = this.frames.at(-1)
     const length = Math.min(history, end.time - this.frames[0].time)
     const duration = length * 2
-    const rewinding = elapsed < rewind
-    const impact = elapsed - (rewind + duration)
-    const u = duration ? clamp((elapsed - rewind) / duration) : 1
+    // Hold the exact contact pose before moving back through the recording.
+    const holding = elapsed < hold
+    const reverseTime = elapsed - hold
+    const rewinding = !holding && reverseTime < rewind
+    const impact = reverseTime - (rewind + duration)
+    const u = duration ? clamp((reverseTime - rewind) / duration) : 1
     // Run back to the approach, then ramp from 0.8x to 0.2x at contact.
-    const progress = rewinding ? 1 - smooth(elapsed / rewind) : u * (1.6 - 0.6 * u)
+    const progress = holding ? 1 : rewinding ? 1 - smooth(reverseTime / rewind) : u * (1.6 - 0.6 * u)
     const time = end.time - length * (1 - progress)
     const i = Math.max(0, this.frames.findLastIndex((f) => f.time <= time))
     const a = this.frames[i]
@@ -108,7 +112,7 @@ export class DeathReplay {
     snakes.push(player)
     player.viewZoom = mix(a.viewZoom, b.viewZoom, fraction)
     return {
-      player, snakes, time, impact, rewinding, progress, speed: 0.8 - 0.6 * u,
+      player, snakes, time, impact, holding, rewinding, progress, speed: 0.8 - 0.6 * u,
       hit: this.hit, zoom: smooth(u), obstacleRadius: a.obstacleRadius,
     }
   }

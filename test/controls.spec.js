@@ -491,7 +491,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
       const game = Renderer.prototype.game
       Renderer.prototype.game = function (world, dt, shot) {
         game.call(this, world, dt, shot)
-        if (this.recap && !shot?.rewinding) {
+        if (this.recap && !shot?.holding && !shot?.rewinding) {
           window.frames.push({ dt, now: performance.now(), head: { ...this.head }, shotTime: shot?.time })
         }
         window.recap = this.recap
@@ -781,9 +781,9 @@ test('death rewinds, slows down, holds the arena still and ends on the results',
     w.food = new w.food.constructor()
   })
   await page.clock.runFor(1800)
-  await expect(page.locator('#replay')).toBeVisible()
-  await expect(page.locator('#speed')).toHaveText('«')
-  await expect(page.locator('#rewind svg')).toBeVisible()
+  await expect(page.locator('#skip')).toBeVisible()
+  await expect(page.locator('#replay')).toBeHidden()
+  await expect(page.locator('#rewind')).toBeHidden()
   await expect(page.locator('#finish')).toBeHidden()
   await expect(page.locator('#depth')).toBeHidden()
   await expect(page.locator('#pause')).toBeHidden()
@@ -793,6 +793,12 @@ test('death rewinds, slows down, holds the arena still and ends on the results',
   })
   const atDeath = await frozen()
   expect(atDeath.at(-1)).toBe('35')
+  await page.clock.runFor(300)
+  await expect(page.locator('#rewind')).toBeHidden()
+  await page.clock.runFor(180)
+  await expect(page.locator('#replay')).toBeVisible()
+  await expect(page.locator('#speed')).toHaveText('«')
+  await expect(page.locator('#rewind svg')).toBeVisible()
   await page.keyboard.press('KeyP')
   await page.clock.runFor(540)
   await expect(page.locator('#rewind')).toBeHidden()
@@ -820,7 +826,7 @@ test('a spike replay can be skipped and continued with Ghost', async ({ page }) 
     w.snakes = [w.player]
     w.food = new w.food.constructor()
   })
-  await expect(page.locator('#replay')).toBeVisible()
+  await expect(page.locator('#skip')).toBeVisible()
   expect((await page.locator('#track').boundingBox()).width).toBeGreaterThan(130)
   await page.getByRole('button', { name: 'Skip replay' }).click()
   await expect(page.locator('#rewind')).toBeHidden()

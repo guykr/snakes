@@ -156,8 +156,8 @@ function show(mode) {
   $('help').hidden = !menu
   const watching = mode === 'replay'
   $('record').hidden = watching
-  $('rewind').hidden = !watching
-  $('replay').hidden = $('transport').hidden = !watching
+  $('replay').hidden = $('rewind').hidden = true
+  $('transport').hidden = !watching
   const hideHud = menu || watching
   $('pause').hidden = hideHud
   $('current').hidden = hideHud
@@ -484,7 +484,6 @@ function feedback() {
           $('effects').hidden = $('depth').hidden = true
         } else {
           renderer.recap = { ...replay.hit, age: 0, still: false }
-          sound('rewind')
           show('replay')
         }
       } else if (snake.layer === p.layer && !p.dead) renderer.death(snake)
@@ -514,6 +513,10 @@ function drawReplay(dt) {
   replayTime += dt
   const shot = replay.sample(replayTime)
   if (reducedMotion.matches) return endReplay()
+  if (shot.rewinding && $('replay').hidden) {
+    $('replay').hidden = false
+    sound('rewind')
+  }
   if (shot.impact >= 0 && shot.impact < dt) sound('death')
   $('rewind').hidden = !shot.rewinding
   const label = shot.rewinding ? '«' : shot.impact >= 0 ? 'HIT' : shot.speed.toFixed(1) + '×'
