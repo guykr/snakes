@@ -27,7 +27,7 @@ Open the built `dist/index.html` in a browser, or use the development server bel
 | Mouse | Point where you want to go | Hold a mouse button |
 | Touch | Drag anywhere | Hold a second finger down |
 
-Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. A defeated snake dissolves from head to tail, leaving a glowing trail of food for 36 seconds. Thicker snakes leave larger balls worth more points, scattered across the width of their bodies.
+Press Escape or P to pause. Your own tail is safe. Avoid the border and other snakes. On head-on impact, both snakes die unless one can eat the other or Ghost is active. A defeated snake dissolves from head to tail, leaving a glowing trail of food for 36 seconds. When you die, the moment replays in slow motion: the camera moves to the point of contact, and a red ring and label name the snake or hazard that ended your run. With reduced motion, the same marks appear without slow motion or zoom. Thicker snakes leave larger balls worth more points, scattered across the width of their bodies.
 
 Earn **100 points at normal speed** for one Second Chance per run. Boosting pauses the meter. Points earned during boost still grow your snake and count toward your score, but never fill the meter. Release boost to resume from where you left off.
 

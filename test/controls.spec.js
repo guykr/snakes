@@ -468,3 +468,65 @@ test('expiring Ghost flickers independently and steadies after extension', async
   expect(samples.bright).toEqual(samples.steady)
   expect(samples.extended).toEqual(samples.steady)
 })
+
+test('a death recap names the hunter in slow motion, or holds still with reduced motion', async ({ page }) => {
+  const recap = async (reducedMotion) => {
+    await page.emulateMedia({ reducedMotion })
+    await page.goto('/')
+    await page.evaluate(async () => {
+      const { World } = await import('/src/world.js')
+      const { Renderer } = await import('/src/render.js')
+      const step = World.prototype.step
+      World.prototype.step = function () {
+        window.round = this
+        step.call(this)
+      }
+      // Record each recap frame's presentation time and where the head lands.
+      window.frames = []
+      const game = Renderer.prototype.game
+      Renderer.prototype.game = function (world, dt) {
+        game.call(this, world, dt)
+        if (this.recap) window.frames.push({ dt, now: performance.now(), head: { ...this.head } })
+        window.recap = this.recap
+      }
+    })
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.round)
+    await page.evaluate(() => {
+      const w = window.round,
+        p = w.player
+      // Skip the opening grace and send a giant across the middle of the body.
+      p.biteGrace = 0
+      const mid = p.path[p.path.length >> 1]
+      const giant = new p.constructor(mid.x, mid.y, p.angle + Math.PI / 2, 1, 110)
+      giant.name = 'Nova'
+      w.snakes = [p, giant]
+    })
+    await expect(page.locator('#reason')).toHaveText('Nova ate you')
+    return page.evaluate(() => {
+      const f = window.frames
+      const real = (f.at(-1).now - f[0].now) / 1000
+      const shown = f.slice(1).reduce((sum, frame) => sum + frame.dt, 0)
+      const moved = (frame) => Math.hypot(frame.head.x - f[0].head.x, frame.head.y - f[0].head.y)
+      return {
+        name: window.recap.name,
+        killer: window.recap.killer.name,
+        still: window.recap.still,
+        real,
+        pace: shown / real,
+        glide: moved(f.at(-1)) - moved(f[1]),
+      }
+    })
+  }
+  const motion = await recap('no-preference')
+  expect(motion).toMatchObject({ name: 'Nova', killer: 'Nova', still: false })
+  expect(motion.real).toBeGreaterThan(1.4)
+  expect(motion.pace).toBeGreaterThan(0.4)
+  expect(motion.pace).toBeLessThan(0.7)
+  expect(motion.glide).toBeGreaterThan(5)
+
+  const reduced = await recap('reduce')
+  expect(reduced).toMatchObject({ name: 'Nova', killer: 'Nova', still: true })
+  expect(reduced.pace).toBeGreaterThan(0.85)
+  expect(reduced.glide).toBe(0)
+})

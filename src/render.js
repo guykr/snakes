@@ -17,6 +17,7 @@ import {
 import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
+const killerColor = '#ff6378'
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 
 function hexTile() {
@@ -286,6 +287,7 @@ export class Renderer {
     this.particles = []
     this.drains = []
     this.deaths = []
+    this.recap = null
   }
 
   burst(x, y, color, n) {
@@ -426,9 +428,20 @@ export class Renderer {
       t = world.time
     this.zoom = cameraScale(p, w, h)
     const dive = diveFrame(p, this.diveFrom) ?? liftFrame(p, this.diveFrom)
-    const z = this.zoom * (dive?.zoom ?? 1)
-    const x = clamp(p.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))
-    const y = clamp(p.y, Math.min(SIZE / 2, (h * 0.3) / z), Math.max(SIZE / 2, SIZE - (h * 0.3) / z))
+    // A death recap glides toward the contact and leans in, or cuts there
+    // without zooming when motion is reduced.
+    const recap = this.recap
+    let focus = p,
+      lean = 1
+    if (recap) {
+      recap.age += dt
+      const u = recap.still ? 1 : 1 - (1 - Math.min(1, recap.age / 0.45)) ** 3
+      focus = { x: p.x + (recap.x - p.x) * u, y: p.y + (recap.y - p.y) * u }
+      if (!recap.still) lean = 1 + 0.22 * u
+    }
+    const z = this.zoom * (dive?.zoom ?? 1) * lean
+    const x = clamp(focus.x, Math.min(SIZE / 2, (w * 0.3) / z), Math.max(SIZE / 2, SIZE - (w * 0.3) / z))
+    const y = clamp(focus.y, Math.min(SIZE / 2, (h * 0.3) / z), Math.max(SIZE / 2, SIZE - (h * 0.3) / z))
     const left = x * z - w / 2,
       top = y * z - h / 2
     this.head = { x: p.x * z - left, y: p.y * z - top }
@@ -556,7 +569,7 @@ export class Renderer {
     for (const rival of world.snakes) {
       if (rival.layer !== p.layer || !visible(rival, 50) || dive?.opacity > 0.3) continue
       const champion = rival === leader
-      if (!champion && rival === p) continue
+      if ((!champion && rival === p) || rival === recap?.killer) continue
       const edible = !p.dead && p.canEat(rival),
         danger = rival.canEat(p)
       const drain = p.canDrain(rival)
@@ -597,8 +610,71 @@ export class Renderer {
       sparkle(c, b.x, b.y, b.time * 14)
     }
     this.drawDrains(p, dt, z)
+    if (recap) this.drawRecap(recap, t, z, view)
     c.restore()
     this.map(world)
+  }
+
+  drawRecap(recap, t, z, view) {
+    const c = this.c
+    const { killer, ring, name } = recap
+    // Settle the marks once, or draw them settled when motion is reduced.
+    const u = recap.still ? 1 : Math.min(1, recap.age / 0.3)
+    const ease = 1 - (1 - u) ** 3
+    if (killer && !killer.dead) {
+      snakeArt(c, killer, t, Math.min(0.5, 3.4 / (z * killer.radius)), z, killerColor, view)
+    }
+    c.save()
+    c.lineJoin = 'round'
+    if (ring) {
+      c.globalAlpha = ease
+      c.strokeStyle = killerColor
+      c.lineWidth = 3.5 / z
+      c.beginPath()
+      c.arc(ring.x, ring.y, ring.radius * (1.55 + 0.9 * (1 - ease)) + 9 / z, 0, tau)
+      c.stroke()
+    }
+    // Mark the contact with a white burst inside a red ring.
+    c.translate(recap.x, recap.y)
+    c.scale(1 / z, 1 / z)
+    c.globalAlpha = 1
+    c.strokeStyle = '#fff'
+    c.lineWidth = 3
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + (k * Math.PI) / 2
+      c.beginPath()
+      c.moveTo(Math.cos(a) * 6, Math.sin(a) * 6)
+      c.lineTo(Math.cos(a) * (6 + 9 * ease), Math.sin(a) * (6 + 9 * ease))
+      c.stroke()
+    }
+    c.strokeStyle = killerColor
+    c.beginPath()
+    c.arc(0, 0, 22 + 18 * (1 - ease), 0, tau)
+    c.stroke()
+    c.restore()
+    if (!name) return
+    // Name the cause above the circled head when it made the contact, so a
+    // distant head can't take the label off screen.
+    const near = ring && Math.hypot(ring.x - recap.x, ring.y - recap.y) < ring.radius * 3
+    const anchor = near ? ring : recap
+    const lift = (near ? ring.radius * 1.55 : 22 / z) + 30 / z
+    c.save()
+    c.translate(anchor.x, anchor.y - lift)
+    c.scale(1 / z, 1 / z)
+    c.globalAlpha = ease
+    c.font = '700 17px "Fredoka Variable", sans-serif'
+    c.textAlign = 'center'
+    const width = c.measureText(name).width + 22
+    c.beginPath()
+    c.roundRect(-width / 2, -15, width, 28, 12)
+    c.fillStyle = '#2a0814e6'
+    c.fill()
+    c.strokeStyle = killerColor
+    c.lineWidth = 2
+    c.stroke()
+    c.fillStyle = '#ffe3e7'
+    c.fillText(name, 0, 5)
+    c.restore()
   }
 
   map(world) {

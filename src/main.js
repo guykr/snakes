@@ -5,8 +5,12 @@ import { Renderer } from './render.js'
 import { layerHue } from './sky.js'
 import { DEATH_DURATION, palette, powers, powerIcon, obstacleArt } from './art.js'
 import { World, STEP, BONUS_SCORE, FLOAT_SECONDS, REVIVE_SECONDS, layerStart } from './world.js'
+import { deathRecap } from './recap.js'
 
 const $ = (id) => document.getElementById(id)
+// Replay the dissolve at this speed, then hold briefly on the killer.
+const RECAP_PACE = 0.55
+const RECAP_SECONDS = DEATH_DURATION / RECAP_PACE + 0.2
 const renderer = new Renderer($('field'))
 window.addEventListener('resize', () => renderer.resize())
 let color = 0
@@ -411,7 +415,9 @@ function feedback() {
       if (snake.layer === p.layer) renderer.death(snake)
       if (snake === p) {
         sound('death')
-        deathTime = DEATH_DURATION
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+        renderer.recap = { ...deathRecap(world, world.events), age: 0, still }
+        deathTime = RECAP_SECONDS
         show('dying')
       }
     }
@@ -446,7 +452,8 @@ function frame(now) {
     feedback()
     renderer.game(world, dt)
   } else if (state === 'dying') {
-    renderer.game(world, dt)
+    // Slow only the presentation. The simulation stays frozen on death.
+    renderer.game(world, renderer.recap.still ? dt : dt * RECAP_PACE)
     if ((deathTime -= dt) <= 0) finish(false)
   }
   requestAnimationFrame(frame)
