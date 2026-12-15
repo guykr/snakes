@@ -18,7 +18,6 @@ import {
 import { SIZE, SPACE, cameraScale, LAYER_GRACE } from './world.js'
 
 const tau = Math.PI * 2
-const killerColor = '#ff6378'
 // The top HUD rows end about this far down on desktop and phones.
 const HUD_CLEARANCE = 120
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
@@ -492,7 +491,6 @@ export class Renderer {
         const radius = shot.obstacleRadius ?? o.radius
         if (visible(o, radius * 2 * z)) obstacleArt(c, { ...o, radius }, t, z * this.dpr)
       }
-      if (shot.impact >= 0) this.drawRecap(recap, t, z, view)
       c.restore()
       replayEffects(c, shot, w, h)
       return
@@ -633,73 +631,33 @@ export class Renderer {
       sparkle(c, b.x, b.y, b.time * 14)
     }
     this.drawDrains(p, dt, z)
-    if (recap) this.drawRecap(recap, t, z, view)
+    if (recap?.still && recap.name) this.drawRecap(recap, z, view)
     c.restore()
     this.map(world)
   }
 
-  drawRecap(recap, t, z, view) {
+  // Reduced motion has no slow-motion approach. Keep a plain text cue near
+  // the contact, even when a rival's head is far from the body we hit.
+  drawRecap(recap, z, view) {
     const c = this.c
-    const { killer, ring, name } = recap
-    // Settle the marks once, or draw them settled when motion is reduced.
-    const u = recap.still ? 1 : Math.min(1, recap.age / 0.3)
-    const ease = 1 - (1 - u) ** 3
-    if (killer && !killer.dead) {
-      snakeArt(c, killer, t, Math.min(0.5, 3.4 / (z * killer.radius)), z, killerColor, view)
-    }
-    c.save()
-    c.lineJoin = 'round'
-    if (ring) {
-      c.globalAlpha = ease
-      c.strokeStyle = killerColor
-      c.lineWidth = 3.5 / z
-      c.beginPath()
-      c.arc(ring.x, ring.y, ring.radius * (1.55 + 0.9 * (1 - ease)) + 9 / z, 0, tau)
-      c.stroke()
-    }
-    // Mark the contact with a white burst inside a red ring.
-    c.translate(recap.x, recap.y)
-    c.scale(1 / z, 1 / z)
-    c.globalAlpha = 1
-    c.strokeStyle = '#fff'
-    c.lineWidth = 3
-    for (let k = 0; k < 4; k++) {
-      const a = Math.PI / 4 + (k * Math.PI) / 2
-      c.beginPath()
-      c.moveTo(Math.cos(a) * 6, Math.sin(a) * 6)
-      c.lineTo(Math.cos(a) * (6 + 9 * ease), Math.sin(a) * (6 + 9 * ease))
-      c.stroke()
-    }
-    c.strokeStyle = killerColor
-    c.beginPath()
-    c.arc(0, 0, 22 + 18 * (1 - ease), 0, tau)
-    c.stroke()
-    c.restore()
-    if (!name) return
-    // Name the cause above the circled head when it made the contact, so a
-    // distant head can't take the label off screen.
+    const { ring, name } = recap
     const near = ring && Math.hypot(ring.x - recap.x, ring.y - recap.y) < ring.radius * 3 &&
       (Math.abs(ring.y - recap.y) + ring.radius * 1.55) * z < this.h / 2 - 105 &&
       Math.abs(ring.x - recap.x) * z < this.w / 2 - 60
     const anchor = near ? ring : recap
     const lift = (near ? ring.radius * 1.55 : 22 / z) + 30 / z
-    // Drop below the mark when the label would sit under the top HUD.
+    // Move the label below the contact to keep it clear of the HUD.
     const below = (anchor.y - lift - view.top) * z - 15 < HUD_CLEARANCE
     c.save()
     c.translate(anchor.x, anchor.y + (below ? lift : -lift))
     c.scale(1 / z, 1 / z)
-    c.globalAlpha = ease
     c.font = '700 17px "Fredoka Variable", sans-serif'
     c.textAlign = 'center'
-    const width = c.measureText(name).width + 22
-    c.beginPath()
-    c.roundRect(-width / 2, -15, width, 28, 12)
-    c.fillStyle = '#2a0814e6'
-    c.fill()
-    c.strokeStyle = killerColor
-    c.lineWidth = 2
-    c.stroke()
-    c.fillStyle = '#ffe3e7'
+    c.lineJoin = 'round'
+    c.strokeStyle = '#050e29'
+    c.lineWidth = 4
+    c.strokeText(name, 0, 5)
+    c.fillStyle = 'white'
     c.fillText(name, 0, 5)
     c.restore()
   }

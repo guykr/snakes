@@ -474,7 +474,7 @@ test('expiring Ghost flickers independently and steadies after extension', async
   expect(samples.extended).toEqual(samples.steady)
 })
 
-test('a death recap names the hunter in slow motion, or holds still with reduced motion', async ({ page }) => {
+test('death replay keeps the impact clear and names the hunter only in reduced motion', async ({ page }) => {
   const recap = async (reducedMotion) => {
     await page.emulateMedia({ reducedMotion })
     await page.goto('/')
@@ -485,6 +485,12 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
       World.prototype.step = function () {
         window.round = this
         step.call(this)
+      }
+      window.recapLabels = []
+      const drawRecap = Renderer.prototype.drawRecap
+      Renderer.prototype.drawRecap = function (recap, ...rest) {
+        window.recapLabels.push(recap.name)
+        return drawRecap.call(this, recap, ...rest)
       }
       // Record each recap frame's presentation time and where the head lands.
       window.frames = []
@@ -526,6 +532,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
         : end.shotTime - f[0].shotTime
       const moved = (frame) => Math.hypot(frame.head.x - f[0].head.x, frame.head.y - f[0].head.y)
       return {
+        labels: [...new Set(window.recapLabels)],
         name: window.recap.name,
         killer: window.recap.killer.name,
         still: window.recap.still,
@@ -539,6 +546,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
   }
   const motion = await recap('no-preference')
   expect(motion).toMatchObject({ name: 'Nova', killer: 'Nova', still: false })
+  expect(motion.labels).toEqual([])
   expect(motion.real).toBeGreaterThan(1.4)
   expect(motion.pace).toBeGreaterThan(0.4)
   expect(motion.pace).toBeLessThan(0.7)
@@ -549,6 +557,7 @@ test('a death recap names the hunter in slow motion, or holds still with reduced
 
   const reduced = await recap('reduce')
   expect(reduced).toMatchObject({ name: 'Nova', killer: 'Nova', still: true })
+  expect(reduced.labels).toEqual(['Nova'])
   expect(reduced.pace).toBeGreaterThan(0.85)
   expect(reduced.glide).toBe(0)
 })
@@ -576,7 +585,7 @@ test.describe('phone recap', () => {
       if (powers.length) await expect(page.locator('#effects')).toContainText('Ghost')
       await page.evaluate(async (x) => {
         const { Renderer } = await import('/src/render.js')
-        // On each recap frame, record the screen boxes of the contact mark
+        // On each recap frame, record the screen boxes of the contact area
         // and the label, and every HUD element showing at that moment.
         const ids = ['record', 'current', 'leader', 'help', 'sound', 'pause', 'depth', 'effects', 'bonus']
         const hud = () =>
@@ -612,9 +621,9 @@ test.describe('phone recap', () => {
       expect(frames.length).toBeGreaterThan(0)
       const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
       for (const { mark, label, hud } of frames) {
-        const ring = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
+        const contact = { left: mark.x - mark.r, right: mark.x + mark.r, top: mark.y - mark.r, bottom: mark.y + mark.r }
         for (const box of hud) {
-          expect(overlaps(ring, box), `mark under #${box.id}`).toBe(false)
+          expect(overlaps(contact, box), `contact under #${box.id}`).toBe(false)
           expect(overlaps(label, box), `label under #${box.id}`).toBe(false)
         }
       }
