@@ -527,7 +527,9 @@ export class World {
         : rand(low, low ? 1.75 * low : 50),
     )
     const margin = 445 + 1.65 * Math.sqrt(score)
-    const minDistance = this.viewRadius
+    // Zoomed far out, the view can cover the whole arena. Stay as far away as
+    // a centered player allows, so a few tries still land.
+    const minDistance = Math.min(this.viewRadius, SIZE / 2 - margin)
     const range = Math.max(2180, minDistance * 1.32)
     const around = (axis) =>
       rand(Math.max(margin, p[axis] - range), Math.min(SIZE - margin, p[axis] + range))

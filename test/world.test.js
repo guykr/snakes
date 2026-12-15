@@ -908,6 +908,23 @@ test('spawning and recycling follow the simulated zoom, not a renderer', () => {
   assert.ok(w.snakes.includes(distant))
 })
 
+test('rivals keep respawning around a centered player zoomed out over most of the arena', () => {
+  let seed = 7
+  const random = Math.random
+  Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  try {
+    const w = empty(),
+      p = w.player
+    p.score = 200000
+    assert.equal(p.layer, 7)
+    assert.ok(w.viewRadius > SIZE / 2)
+    for (let i = 0; i < 12; i++) w.spawn()
+    assert.ok(w.snakes.length > 8)
+  } finally {
+    Math.random = random
+  }
+})
+
 test('Layer 5 keeps player pickups immediate and spreads giant searches over four ticks', () => {
   const w = empty()
   const p = w.player
