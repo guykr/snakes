@@ -1,7 +1,17 @@
 import { FoodGrid, TILE } from '../src/food.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Snake, World, STEP, SIZE, cameraScale, POWERS, layerStart, LAYER_GRACE } from '../src/world.js'
+import {
+  Snake,
+  World,
+  STEP,
+  SIZE,
+  cameraScale,
+  POWERS,
+  layerStart,
+  LAYER_GRACE,
+  VIEW_RADIUS,
+} from '../src/world.js'
 
 function empty() {
   return new World(0, false)
@@ -862,6 +872,40 @@ test('background foraging is staggered while active pickups still happen every t
   assert.equal(counts.get(w.player), 120)
   assert.equal(counts.get(rival), 120)
   assert.equal(counts.get(below), 20)
+})
+
+test('a Magnet on another layer pulls as far per second while its searches are staggered', () => {
+  const w = empty()
+  w.player.score = 3041
+  const below = new Snake(9000, 9000, 0, 2, 11000, 120)
+  below.think = 1
+  below.activate('magnet')
+  w.snakes.push(below)
+  const pellet = { x: below.x + below.pickupRadius + 120, y: below.y, value: 1, expires: 10 }
+  const start = pellet.x
+  w.foodAt(below.layer).add(pellet)
+  for (let tick = 0; tick < 6; tick++) w.step()
+  assert.notEqual(below.layer, w.player.layer)
+  assert.ok(Math.abs(start - pellet.x - 6 * STEP * 450) < 1e-9)
+})
+
+test('spawning and recycling follow the simulated zoom, not a renderer', () => {
+  const w = empty(),
+    p = w.player
+  assert.equal(w.viewRadius, VIEW_RADIUS + 200)
+  p.viewZoom = 0.4
+  const radius = w.viewRadius
+  assert.equal(radius, VIEW_RADIUS / 0.4 + 200)
+  for (let i = 0; i < 12; i++) w.spawn()
+  assert.ok(w.snakes.length > 6)
+  for (const s of w.snakes.slice(1)) assert.ok(Math.hypot(s.x - p.x, s.y - p.y) >= radius)
+  // Farther than the old fixed cutoff, but within two zoomed-out views.
+  const distant = new Snake(p.x + 4000, p.y, 0, 3)
+  distant.think = 1
+  w.snakes = [p, distant]
+  w.time = 0.999
+  w.step()
+  assert.ok(w.snakes.includes(distant))
 })
 
 test('Layer 5 keeps player pickups immediate and spreads giant searches over four ticks', () => {

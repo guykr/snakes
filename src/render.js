@@ -456,7 +456,7 @@ export class Renderer {
     }
     const visible = (o, pad) =>
       o.x * z > left - pad && o.x * z < left + w + pad && o.y * z > top - pad && o.y * z < top + h + pad
-    world.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
+    this.viewRadius = Math.hypot(w, h) / (2 * this.zoom) + 200
     const view = {
       left: left / z,
       top: top / z,
@@ -614,7 +614,7 @@ export class Renderer {
     c.fill()
     c.stroke()
     c.clip()
-    const range = Math.max(3800, world.viewRadius * 2)
+    const range = Math.max(3800, this.viewRadius * 2)
     const p = world.player
     const local = (value, center) => ((value - center) / range + 0.5) * size
     c.strokeStyle = '#ff446e'
