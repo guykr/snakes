@@ -742,6 +742,22 @@ dialog .primary {
   text-align: center;
   font-weight: 600;
 }
+#rewind {
+  position: fixed;
+  left: 50%;
+  top: 31%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px #020b32) drop-shadow(0 0 14px #26eaff);
+}
+#rewind svg {
+  width: clamp(70px, 15vmin, 128px);
+  height: auto;
+  fill: white;
+  stroke: #c3fbff;
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
 #transport {
   position: fixed;
   bottom: max(var(--pad), env(safe-area-inset-bottom));

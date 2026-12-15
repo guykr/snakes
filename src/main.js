@@ -156,6 +156,7 @@ function show(mode) {
   $('help').hidden = !menu
   const watching = mode === 'replay'
   $('record').hidden = watching
+  $('rewind').hidden = !watching
   $('replay').hidden = $('transport').hidden = !watching
   const hideHud = menu || watching
   $('pause').hidden = hideHud
@@ -514,6 +515,7 @@ function drawReplay(dt) {
   const shot = replay.sample(replayTime)
   if (reducedMotion.matches) return endReplay()
   if (shot.impact >= 0 && shot.impact < dt) sound('death')
+  $('rewind').hidden = !shot.rewinding
   const label = shot.rewinding ? '«' : shot.impact >= 0 ? 'HIT' : shot.speed.toFixed(1) + '×'
   if ($('speed').textContent !== label) $('speed').textContent = label
   $('played').style.transform = 'scaleX(' + shot.progress + ')'
